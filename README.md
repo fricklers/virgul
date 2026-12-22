@@ -2,6 +2,8 @@
 
 A private English (US) grammar and spelling checker for Chrome. It runs entirely on your computer: no server, no account, and nothing you type leaves the browser. It runs [Harper](https://github.com/Automattic/harper) as WebAssembly inside the extension, and a small local grammar model catches what Harper misses.
 
+<img src="docs/screenshots/grammar.png" width="640" alt="A message with four underlined mistakes. A small card under &quot;was&quot; suggests &quot;were&quot;.">
+
 ## Install
 
 1. Download or clone this repo, install [bun](https://bun.com) 1.5 or newer, then run `bun ci && bun run build`. The first build downloads the grammar model (112 MB) from this repo's `model-v1` release and checks its checksum.
@@ -14,6 +16,10 @@ After a code change, build again and press the reload icon on the extension card
 ## Use
 
 Point at or click underlined text to see fixes. Red is spelling, blue is everything else. The toolbar popup switches virgül off per site and lists your dictionary. A `!` on the icon means the checker failed.
+
+<img src="docs/screenshots/spelling.png" width="640" alt="A card under &quot;replacment&quot; with three spelling suggestions, Add to dictionary and Ignore.">
+
+<img src="docs/screenshots/popup.png" width="292" alt="The toolbar popup with a switch for the site, a switch for the deeper grammar check and the dictionary.">
 
 Suggestions come from three places. Where two flag the same words, the first in this list wins:
 
