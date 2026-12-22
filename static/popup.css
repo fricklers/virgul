@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light dark;
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+}
+body {
+  width: 260px;
+  margin: 0;
+  padding: 16px;
+}
+h1 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+h2 {
+  margin: 16px 0 6px;
+  font-size: 13px;
+}
+p {
+  margin: 0;
+  opacity: 0.75;
+}
+label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+span {
+  overflow-wrap: anywhere;
+}
+ul {
+  max-height: 200px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+button {
+  border: 0;
+  background: none;
+  color: LinkText;
+  font: inherit;
+  cursor: pointer;
+}

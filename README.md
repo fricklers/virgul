@@ -1,0 +1,57 @@
+# virgül
+
+A private English (US) grammar and spelling checker for Chrome. It runs entirely on your computer: no server, no account, and nothing you type leaves the browser. It runs [Harper](https://github.com/Automattic/harper) as WebAssembly inside the extension, and a small local grammar model catches what Harper misses.
+
+## Install
+
+1. Download or clone this repo, install [bun](https://bun.com) 1.5 or newer, then run `bun ci && bun run build`. The first build downloads the grammar model (112 MB) from this repo's `model-v1` release and checks its checksum.
+2. Open `chrome://extensions` and activate Developer mode.
+3. Choose "Load unpacked" and select `dist/`.
+4. Reload tabs that were already open.
+
+After a code change, build again and press the reload icon on the extension card.
+
+## Use
+
+Point at or click underlined text to see fixes. Red is spelling, blue is everything else. The toolbar popup switches virgül off per site and lists your dictionary. A `!` on the icon means the checker failed.
+
+Suggestions come from three places. Where two flag the same words, the first in this list wins:
+
+1. **Rules** (`src/rules.ts`): common mistakes that follow a pattern. Each rule carries its own examples, and the tests run them.
+2. **Grammar model** (`src/gector.ts`): mistakes that depend on the whole sentence.
+3. **Harper**: spelling and basic grammar. Unknown capitalized words in the middle of a sentence are treated as names and not flagged.
+
+In rich text, nothing is suggested inside code or across an image, a mention, a line break or the edge of a link, because the fix would remove it.
+
+Paragraphs that look Turkish, Dutch or French are skipped (`src/language.ts`). Google Docs, code editors, and password, card and one-time-code fields are not checked. A field that was ever seen as a password stays unchecked, even after "show password" turns it into plain text. Only the first 50,000 characters of a field are checked, up to the last full sentence. Unbroken runs of 65 characters or more, such as long links and keys, are hidden from Harper because they can crash it.
+
+It only checks English. The grammar model takes about 630 MB of memory while you type, and about 200 MB is used without it.
+
+## Grammar model
+
+The model is an 8-bit copy of [Proofbird gector-bert-en](https://huggingface.co/proofbird/gector-bert-en). It runs in the background worker next to Harper (`src/model.ts`) and loads when you start typing more than a few words, or when a field already has text. Chrome stops the worker after about 30 seconds without use, which frees the memory of both. While you type, it runs at punctuation, every 30 characters or so, and after a 0.4 second pause. Only sentences it has not seen are checked, five at a time and at most 40 per run, starting near your last edit. Suggestions appear after each five. "Deeper grammar check" in the popup turns it off.
+
+`build.ts` refuses a model file whose checksum does not match. To rebuild the files from the original, install `scripts/requirements.txt` in a Python environment and run `bun run model:prepare`. The output is identical byte for byte with those versions. After a change, publish the new files as a new release and update the name and checksums in `build.ts`.
+
+## Security
+
+- Extension pages and the worker have a content security policy that blocks requests to any other origin.
+- Permissions are `storage` and `activeTab`. The content script runs on all http and https pages because it has to read the field you type in.
+- Only dictionary words, switched-off sites and the model switch are stored. Text is held in memory.
+- On a switched-off site no text is read. When you focus a field, the page only asks the worker whether the site is on.
+- The interface lives in a closed shadow root, renders text only, and ignores clicks forged by the page.
+- Dependencies are pinned in `bun.lock`, and `trustedDependencies` is empty so no package can run install scripts.
+
+## Checks
+
+bun is the only tool: it installs, bundles, formats, lints, type checks and tests.
+
+`bun run verify` runs all of it plus `bun audit`. The browser tests need `bunx playwright install chromium` once. On macOS they run a background-only copy of it from the temporary folder (`test/browser.ts`), because the original flashes in the Dock on every launch. To fix formatting and lint findings, run `bun fmt && bun lint --fix`.
+
+## Contributing
+
+This project does not accept code contributions for now, so pull requests are off. You can report a problem as an issue, and you are welcome to fork it.
+
+## License
+
+MIT, see `LICENSE`. Harper, ONNX Runtime and the grammar model keep their own licenses, listed in `static/THIRD_PARTY.md`.

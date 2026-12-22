@@ -1,0 +1,134 @@
+import { Dialect, LocalLinter, SuggestionKind, type BinaryModule, type Lint } from 'harper.js';
+import { hasForeignSpelling, hasForeignWords } from './language.ts';
+import type { ModelEdit } from './gector.ts';
+import { modelIssues, quiet, ruleIssues, withoutOverlap } from './issues.ts';
+import { maskLongRuns, splitChunks, splitSentences, type Chunk } from './text.ts';
+import type { Fix, Issue } from './types.ts';
+
+const OFF_RULES = ['LongSentences', 'UpdatePlaceNames', 'ProgressiveNeedsBe'];
+const CACHE_SIZE = 2_000;
+const SLICE = 25;
+const MAX_FIXES = 3;
+
+type Checked = { foreign: boolean; rules: Issue[]; harper: Issue[]; misspelled: Issue[]; sentences?: Chunk[] };
+export type Checks = { issues: Issue[]; unchecked: Chunk[] };
+type Lookup = (sentence: string) => ModelEdit[] | undefined;
+
+function toIssue(lint: Lint): Issue {
+  const span = lint.span();
+  const text = lint.get_problem_text();
+  const fixes: Fix[] = lint
+    .suggestions()
+    .slice(0, MAX_FIXES)
+    .map((suggestion) => {
+      const replacement = suggestion.get_replacement_text();
+      const kind = suggestion.kind();
+      if (kind === SuggestionKind.Remove) return { label: `Remove “${text}”`, text: '' };
+      if (kind === SuggestionKind.InsertAfter) return { label: `${text}${replacement}`, text: `${text}${replacement}` };
+      return { label: replacement, text: replacement };
+    });
+  const issue = {
+    start: span.start,
+    end: span.end,
+    text,
+    message: lint.message().replaceAll('`', '"'),
+    spelling: lint.lint_kind() === 'Spelling',
+    fixes,
+  };
+  span.free();
+  lint.free();
+  return issue;
+}
+
+export class Engine {
+  private readonly linter: LocalLinter;
+  private readonly configured: Promise<void>;
+  private cache = new Map<string, Checked>();
+
+  constructor(binary: BinaryModule) {
+    this.linter = new LocalLinter({ binary, dialect: Dialect.American });
+    this.configured = this.configure();
+    this.configured.catch(() => undefined);
+  }
+
+  private async configure(): Promise<void> {
+    const defaults = await this.linter.getDefaultLintConfig();
+    await this.linter.setLintConfig({ ...defaults, ...Object.fromEntries(OFF_RULES.map((name) => [name, false])) });
+  }
+
+  async setWords(words: string[]): Promise<void> {
+    await this.linter.clearWords();
+    await this.linter.importWords(words);
+    this.cache = new Map();
+  }
+
+  async check(text: string, lookup?: Lookup): Promise<Checks> {
+    const unchecked: Chunk[] = [];
+    const issues = (await this.checkChunks(text)).flatMap(({ chunk, checked }) => {
+      if (checked.foreign) return [];
+      if (lookup) checked.sentences ??= splitSentences(chunk.text);
+      const model = (lookup ? (checked.sentences ?? []) : []).flatMap((sentence) => {
+        const edits = lookup?.(sentence.text);
+        if (edits) return modelIssues(sentence, edits, checked.misspelled);
+        unchecked.push({ ...sentence, start: sentence.start + chunk.start });
+        return [];
+      });
+      return withoutOverlap(checked.rules, model, checked.harper).map((issue) => ({
+        ...issue,
+        start: issue.start + chunk.start,
+        end: issue.end + chunk.start,
+      }));
+    });
+    return { issues, unchecked };
+  }
+
+  private async checkChunks(text: string): Promise<{ chunk: Chunk; checked: Checked }[]> {
+    await this.configured;
+    const cache = this.cache;
+    const chunks = splitChunks(text);
+    const results: { chunk: Chunk; checked: Checked }[] = [];
+    let started = performance.now();
+    for (const chunk of chunks) {
+      if (performance.now() - started > SLICE) {
+        await new Promise((resolve) => setTimeout(resolve));
+        started = performance.now();
+      }
+      results.push({ chunk, checked: await this.checkChunk(chunk.text, cache) });
+    }
+    const capacity = Math.max(CACHE_SIZE, chunks.length);
+    for (const oldest of cache.keys()) {
+      if (cache.size <= capacity) break;
+      cache.delete(oldest);
+    }
+    return results;
+  }
+
+  private async checkChunk(text: string, cache: Map<string, Checked>): Promise<Checked> {
+    const cached = cache.get(text);
+    if (cached) {
+      cache.delete(text);
+      cache.set(text, cached);
+      return cached;
+    }
+    const checked = hasForeignWords(text)
+      ? { foreign: true, rules: [], harper: [], misspelled: [] }
+      : await this.lintChunk(text);
+    cache.set(text, checked);
+    return checked;
+  }
+
+  private async lintChunk(text: string): Promise<Checked> {
+    const { masked, runs } = maskLongRuns(text);
+    const found = (await this.linter.lint(masked, { language: 'plaintext' }))
+      .map(toIssue)
+      .filter((issue) => issue.spelling || issue.fixes.length > 0)
+      .filter((issue) => !runs.some((run) => issue.start < run.end && run.start < issue.end));
+    const misspelled = found.filter((issue) => issue.spelling);
+    return {
+      foreign: hasForeignSpelling(text, misspelled),
+      rules: ruleIssues(text),
+      harper: quiet(text, found),
+      misspelled,
+    };
+  }
+}

@@ -1,0 +1,73 @@
+import type { ModelEdit } from './gector.ts';
+import { checkRules } from './rules.ts';
+import type { Chunk } from './text.ts';
+import type { Issue } from './types.ts';
+
+const SENTENCE_START = /(?:^|[.!?:\n]["'”’)]*\s+)["'“‘(*•-]*\s*$/;
+
+export function fixLabel(original: string, replacement: string): string {
+  return replacement === '' ? `Remove “${original.trim()}”` : replacement.trim();
+}
+
+export function ruleIssues(text: string): Issue[] {
+  return checkRules(text).map(({ start, end, message, fixes }) => {
+    const original = text.slice(start, end);
+    return {
+      start,
+      end,
+      text: original,
+      message,
+      spelling: false,
+      fixes: fixes.map((value) => ({ label: fixLabel(original, value), text: value })),
+    };
+  });
+}
+
+export function modelIssues(sentence: Chunk, edits: ModelEdit[], misspelled: Issue[]): Issue[] {
+  return edits.flatMap(({ start, end, text }) => {
+    const original = sentence.text.slice(start, end);
+    const from = sentence.start + start;
+    const to = sentence.start + end;
+    const typo = misspelled.some((issue) => issue.start < to && from < issue.end);
+    if (typo && !/['’]/.test(text)) return [];
+    const label = fixLabel(original, text);
+    const message = text === '' ? 'This word looks unnecessary here.' : `Did you mean "${label}"?`;
+    return [{ start: from, end: to, text: original, message, spelling: false, model: true, fixes: [{ label, text }] }];
+  });
+}
+
+function isMidSentenceName(text: string, issue: Issue): boolean {
+  return issue.spelling && /^\p{Lu}/u.test(issue.text) && !SENTENCE_START.test(text.slice(0, issue.start));
+}
+
+function preferContraction(issue: Issue): Issue {
+  if (!issue.spelling) return issue;
+  const bare = (value: string): string => value.toLowerCase().replaceAll(/['’]/g, '');
+  const contraction = issue.fixes.find((fix) => /['’]/.test(fix.text) && bare(fix.text) === issue.text.toLowerCase());
+  return contraction ? { ...issue, fixes: [contraction] } : issue;
+}
+
+export function quiet(text: string, issues: Issue[]): Issue[] {
+  return issues.filter((issue) => !isMidSentenceName(text, issue)).map(preferContraction);
+}
+
+function firstEndingAfter(sorted: Issue[], position: number): number {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((sorted[middle]?.end ?? Infinity) > position) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
+export function withoutOverlap(...groups: Issue[][]): Issue[] {
+  const kept: Issue[] = [];
+  for (const issue of groups.flat()) {
+    const index = firstEndingAfter(kept, issue.start);
+    const next = kept[index];
+    if (!next || next.start >= issue.end) kept.splice(index, 0, issue);
+  }
+  return kept;
+}
