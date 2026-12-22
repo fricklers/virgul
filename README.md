@@ -50,7 +50,7 @@ bun is the only tool: it installs, bundles, formats, lints, type checks and test
 
 ## Contributing
 
-This project does not accept code contributions for now, so pull requests are off. You can report a problem as an issue, and you are welcome to fork it.
+This project does not accept code contributions for now, so only collaborators can open pull requests. You can report a problem as an issue, and you are welcome to fork it.
 
 ## License
 
