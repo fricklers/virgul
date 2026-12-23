@@ -14,12 +14,12 @@ export const DIALECTS: Record<English, Dialect> = {
 export const LOCAL_WORDS: Record<English, string[]> = {
   'en-US': [],
   'en-GB': ['uni', 'bloke', 'blokes', 'biro', 'biros'],
-  'en-AU': ['uni', 'bloke', 'blokes', 'ambo', 'ambos', 'rego', 'dunny', 'reno', 'renos'],
-  'en-CA': ['toonie', 'toonies', 'parkade', 'parkades', 'eavestrough', 'eavestroughs', 'dialled', 'dialling'],
+  'en-AU': 'uni bloke blokes ambo ambos rego dunny reno renos bikie bikies daggy'.split(' '),
+  'en-CA': ['toonie', 'toonies', 'parkade', 'parkades', 'eavestrough', 'eavestroughs', 'dialled', 'dialling', 'gitch'],
   'en-IN': (
     'dosa dosas paneer idli idlis sambar roti rotis dal daal biryani biryanis masala masalas chai lassi pakora pakoras ' +
     'raita thali thalis tiffin tiffins dhaba dhabas kurta kurtas saree sarees lehenga lehengas dupatta dupattas puja ' +
-    'pujas mandir panchayat aadhaar'
+    'pujas mandir panchayat aadhaar bhaiya'
   ).split(' '),
 };
 
