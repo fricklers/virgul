@@ -7,35 +7,41 @@
   </head>
   <body>
     <h1>virgül</h1>
-    <label id="site-row"><span id="site"></span><input id="active" type="checkbox" role="switch" /></label>
-    <label id="writing-row"
-      ><span>Writing here</span>
-      <select id="writing">
-        <option value="casual">Casual</option>
-        <option value="strict">Strict</option>
-      </select></label
-    >
-    <label><span>Check all websites</span><input id="all" type="checkbox" role="switch" /></label>
-    <label><span>Deeper grammar check</span><input id="model" type="checkbox" role="switch" /></label>
-    <label
-      ><span>English</span>
-      <select id="english">
-        <option value="en-US">American</option>
-        <option value="en-GB">British</option>
-        <option value="en-AU">Australian</option>
-        <option value="en-CA">Canadian</option>
-        <option value="en-IN">Indian</option>
-      </select></label
-    >
+    <div class="card">
+      <label id="site-row"><span id="site"></span><input id="active" type="checkbox" role="switch" /></label>
+      <label id="writing-row"
+        ><span>Writing here</span>
+        <select id="writing">
+          <option value="casual">Casual</option>
+          <option value="strict">Strict</option>
+        </select></label
+      >
+      <label><span>Check all websites</span><input id="all" type="checkbox" role="switch" /></label>
+      <label><span>Deeper grammar check</span><input id="model" type="checkbox" role="switch" /></label>
+      <label
+        ><span>English</span>
+        <select id="english">
+          <option value="en-US">American</option>
+          <option value="en-GB">British</option>
+          <option value="en-AU">Australian</option>
+          <option value="en-CA">Canadian</option>
+          <option value="en-IN">Indian</option>
+        </select></label
+      >
+    </div>
     <p id="status" role="status" hidden></p>
     <section id="websites">
       <h2>Websites</h2>
-      <p id="no-sites">None yet. Open a site and switch it on here.</p>
-      <ul id="sites"></ul>
+      <div class="card">
+        <p id="no-sites">None yet. Open a site and switch it on here.</p>
+        <ul id="sites"></ul>
+      </div>
     </section>
     <h2>Dictionary</h2>
-    <p id="no-words">No words yet. Add them from a spelling suggestion.</p>
-    <ul id="words"></ul>
+    <div class="card">
+      <p id="no-words">No words yet. Add them from a spelling suggestion.</p>
+      <ul id="words"></ul>
+    </div>
     <script src="popup.js"></script>
   </body>
 </html>
