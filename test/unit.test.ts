@@ -48,6 +48,11 @@ describe('engine', () => {
       const [issue] = (await checker.check('I have cancel the trip.', lookup)).issues;
       assert.equal(issue?.fixes[0]?.text, fix);
     }
+    const text = 'We ate dosa and paneer for lunch.';
+    const indian = new Engine(binary, 'en-IN');
+    await indian.setWords(['fricklerzz']);
+    assert.deepEqual((await indian.check(`${text} We met at fricklerzz.`)).issues, []);
+    assert.equal((await issuesIn(text)).length, 2);
     assert.equal(browserEnglish(['nl-NL', 'en-GB', 'en-US']), 'en-GB');
     assert.equal(browserEnglish(['tr', 'en']), 'en-US');
   });

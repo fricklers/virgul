@@ -23,7 +23,7 @@ Point at or click underlined text to see fixes. Red is spelling, blue is everyth
 
 virgül only runs on the websites you choose. Gmail, Google Docs and Notion (`app.notion.com`) are on from the start, and you can remove them. To add a site, open it and switch on "Check ..." in the popup. Chrome asks once for access to that site, and open tabs work right away, except a Google Doc, which needs a reload. "Check all websites" is off by default. While it is on, switching a site off makes it an exception. A form embedded from another site is only checked if that site is switched on too.
 
-"English" in the popup switches between American, British, Australian, Canadian and Indian spelling. Until you choose one, virgül uses the first of these in your browser's language list, or American if there is none.
+"English" in the popup switches between American, British, Australian, Canadian and Indian spelling. Until you choose one, virgül uses the first of these in your browser's language list, or American if there is none. A few everyday regional words that Harper does not know, such as "toonie" and "paneer", are listed in `src/english.ts`.
 
 The starting list is `DEFAULT_SITES` in `src/sites.ts`, and each entry also needs a line under `host_permissions` in `static/manifest.json`.
 

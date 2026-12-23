@@ -11,6 +11,18 @@ export const DIALECTS: Record<English, Dialect> = {
   'en-IN': Dialect.Indian,
 };
 
+export const LOCAL_WORDS: Record<English, string[]> = {
+  'en-US': [],
+  'en-GB': ['uni', 'bloke', 'blokes', 'biro', 'biros'],
+  'en-AU': ['uni', 'bloke', 'blokes', 'ambo', 'ambos', 'rego', 'dunny', 'reno', 'renos'],
+  'en-CA': ['toonie', 'toonies', 'parkade', 'parkades', 'eavestrough', 'eavestroughs', 'dialled', 'dialling'],
+  'en-IN': (
+    'dosa dosas paneer idli idlis sambar roti rotis dal daal biryani biryanis masala masalas chai lassi pakora pakoras ' +
+    'raita thali thalis tiffin tiffins dhaba dhabas kurta kurtas saree sarees lehenga lehengas dupatta dupattas puja ' +
+    'pujas mandir panchayat aadhaar'
+  ).split(' '),
+};
+
 const DOUBLED_L =
   /\b((?:back|dis|im|mis|re|sub|un)?(?:barrel|bedevil|bejewel|cancel|carol|channel|chisel|counsel|cudgel|dial|drivel|duel|embowel|enamel|equal|flannel|fuel|funnel|gambol|gravel|grovel|hevel|initial|jewel|kennel|label|level|libel|marshal|marvel|model|panel|parcel|pedal|pencil|pummel|quarrel|ravel|revel|rival|shovel|shrivel|signal|snivel|snorkel|spiral|stencil|swivel|tassel|total|towel|travel|trowel|tunnel))l?(ed|ing)\b/gi;
 const NEVER_DOUBLED = /\b(?:(focus|bias)s|(gossip)p|(parallel)l|(ricochet)t)(ed|ing)\b/gi;
