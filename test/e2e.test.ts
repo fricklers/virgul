@@ -408,6 +408,39 @@ describe('extension', { concurrency: 3 }, () => {
     assert.equal(blocked, 'blocked');
   });
 
+  test('the popup makes the grammar switch inactive while the site is off', async (t) => {
+    const { context } = await open(t);
+    const id = new URL(context.serviceWorkers()[0]?.url() ?? '').hostname;
+    const popup = await context.newPage();
+    await popup.setViewportSize({ width: 292, height: 220 });
+    await popup.addInitScript(() => {
+      Object.defineProperty(chrome.tabs, 'query', {
+        value: () => Promise.resolve([{ url: 'https://mail.example.com/' }]),
+      });
+    });
+    await popup.goto(`chrome-extension://${id}/popup.html`);
+    const site = popup.getByRole('switch', { name: 'Check mail.example.com' });
+    const model = popup.getByRole('switch', { name: 'Deeper grammar check' });
+    await site.waitFor();
+    await waitFor('active switches', async () => (await site.isChecked()) && (await model.isChecked()));
+    assert.equal(await model.isEnabled(), true);
+    await popup.getByText('Check mail.example.com').click();
+    assert.equal(await model.isEnabled(), false);
+    await popup.screenshot({ path: `${SHOTS}/popup-site-off.png` });
+    await waitFor('saved switch', () =>
+      popup.evaluate(async () => {
+        const { offHosts } = await chrome.storage.local.get<{ offHosts?: string[] }>('offHosts');
+        return offHosts?.includes('mail.example.com') ?? false;
+      }),
+    );
+    await popup.reload();
+    await waitFor('inactive switch', async () => !(await model.isEnabled()));
+    assert.equal(await model.isChecked(), true);
+    await popup.getByText('Check mail.example.com').click();
+    assert.equal(await model.isEnabled(), true);
+    assert.equal(await model.isChecked(), true);
+  });
+
   test('a fix never lands in another field when focus moves', async (t) => {
     const session = await open(t);
     const { page, cdp } = session;

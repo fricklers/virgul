@@ -61,13 +61,16 @@ void run(async () => {
   const host = await currentHost();
   site.textContent = host ? `Check ${host}` : 'Not available on this page';
   active.hidden = host === null;
+  active.disabled = host === null;
   if (host !== null) {
     active.checked = !(await readSettings()).offHosts.includes(host);
+    model.disabled = !active.checked;
     active.addEventListener(
       'change',
       () =>
         void run(async () => {
           const checked = active.checked;
+          model.disabled = !checked;
           await updateSettings(({ offHosts }) => {
             const others = offHosts.filter((other) => other !== host);
             return { offHosts: checked ? others : [...others, host] };
