@@ -167,6 +167,16 @@ const SOFT_PASSIVE: Record<string, string> = {
   threw: 'thrown',
 };
 
+const ALSO_NOUN = set(`
+answer build call cancel change check click contact cut design draw drive fix follow hold let look move offer open order
+pick plan play read remove repeat reply return run save schedule set share show start stop study support talk test turn
+update upload use visit walk watch work
+`);
+const ID_WOULD = any([
+  ...BASES.filter((verb) => verb !== 'like' && !ALSO_NOUN.includes(verb)),
+  ...set('be rather say recommend appreciate better been gone seen forgotten known eaten spoken heard thought hoped'),
+]);
+
 const lower = (value: string): string => value.toLowerCase();
 const pick = (table: Record<string, string>, key: string): string[] | null => {
   const value = table[lower(key)];
@@ -821,16 +831,21 @@ export const RULES: Rule[] = [
   rule(
     'id-would',
     'Use an apostrophe in "I\'d".',
-    `(?<=(?:^|[.!?,;:]\\s+|\\b(?:and|but|so|because|if|then|think|said|yes|well)\\s+)["“(]?)(?<x>id\\s+(?:(?:really|also|still|just|never|probably|definitely|even)\\s+)?(?:like(?!\\s*['"%=\\d])|love|hate|rather|prefer|say|suggest|recommend|appreciate|be|go|have|need|want|do|get|take|try|ask|buy|wait)\\b)`,
+    `(?<=(?:^|[.!?,;:]\\s+|\\b(?:and|but|so|because|if|then|think|said|yes|well)\\s+)["“(]?)(?<x>id\\s+(?:(?:really|also|still|just|never|probably|definitely|even|already|always)\\s+)?(?:like(?!\\s*['"%=\\d])|${ID_WOULD}|${any(ALSO_NOUN)}(?=\\s+(?:it|them|him|her|you|the|an?|my|your|our|their)\\b))\\b)`,
     (m) => [`I'd${m.groups.x.slice(2)}`],
     [
       ['Id like that.', "I'd like that."],
       ['Yes, id love to come.', "Yes, I'd love to come."],
       ['Yes, id go.', "Yes, I'd go."],
+      ['Id been there before.', "I'd been there before."],
+      ['Id already forgotten it.', "I'd already forgotten it."],
+      ['Id check the file first.', "I'd check the file first."],
       ['I think id really prefer Monday.', "I think I'd really prefer Monday."],
     ],
     [
       'Id numbers are private.',
+      'Id check failed again.',
+      'If id changes, reload.',
       'The user id like this one is short.',
       "Select it where a = 1 and id like '%x'.",
       'If id is empty, stop.',
