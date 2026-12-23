@@ -5,17 +5,20 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { before, describe, test } from 'node:test';
 import { binary } from 'harper.js/binary';
+import { browserEnglish } from '../src/locale.ts';
 import { Engine } from '../src/engine.ts';
 import { parseRequest } from '../src/messages.ts';
 import { checkRules, RULES } from '../src/rules.ts';
 import { MAX_TEXT, type Issue } from '../src/types.ts';
 import manifest from '../static/manifest.json';
 
+Object.defineProperty(navigator, 'languages', { value: ['en-US'] });
+
 describe('engine', () => {
   let engine: Engine;
   const issuesIn = async (text: string): Promise<Issue[]> => (await engine.check(text)).issues;
   before(() => {
-    engine = new Engine(binary);
+    engine = new Engine(binary, 'en-US');
   });
 
   test('fixes common mistakes', async () => {
@@ -31,6 +34,22 @@ describe('engine', () => {
         text,
       );
     }
+  });
+
+  test('spelling and fixes follow the chosen English', async () => {
+    const british = new Engine(binary, 'en-GB');
+    const lookup = () => [{ start: 7, end: 13, text: 'cancelled' }];
+    for (const [checker, right, wrong, fix] of [
+      [engine, 'The color is nice.', 'The colour is nice.', 'canceled'],
+      [british, 'The colour is nice.', 'The color is nice.', 'cancelled'],
+    ] as const) {
+      assert.deepEqual((await checker.check(right)).issues, []);
+      assert.equal((await checker.check(wrong)).issues.length, 1);
+      const [issue] = (await checker.check('I have cancel the trip.', lookup)).issues;
+      assert.equal(issue?.fixes[0]?.text, fix);
+    }
+    assert.equal(browserEnglish(['nl-NL', 'en-GB', 'en-US']), 'en-GB');
+    assert.equal(browserEnglish(['tr', 'en']), 'en-US');
   });
 
   test('leaves correct English and other languages alone', async () => {
@@ -101,7 +120,14 @@ test('parseRequest rejects anything malformed', () => {
 });
 
 test('switchSite edits the list that is in use', () => {
-  const settings = { words: [], sites: ['a.com'], allSites: false, offHosts: ['b.com'], model: true };
+  const settings = {
+    words: [],
+    sites: ['a.com'],
+    allSites: false,
+    offHosts: ['b.com'],
+    model: true,
+    english: 'en-US' as const,
+  };
   assert.deepEqual(switchSite(settings, 'c.com', true), { sites: ['a.com', 'c.com'] });
   assert.deepEqual(switchSite(settings, 'a.com', true), { sites: ['a.com'] });
   assert.deepEqual(switchSite(settings, 'a.com', false), { sites: [] });

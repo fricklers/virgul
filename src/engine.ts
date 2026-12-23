@@ -1,4 +1,5 @@
-import { Dialect, LocalLinter, SuggestionKind, type BinaryModule, type Lint } from 'harper.js';
+import { LocalLinter, SuggestionKind, type BinaryModule, type Lint } from 'harper.js';
+import { DIALECTS, inEnglish, type English } from './english.ts';
 import { hasForeignSpelling, hasForeignWords } from './language.ts';
 import type { ModelEdit } from './gector.ts';
 import { modelIssues, quiet, ruleIssues, withoutOverlap } from './issues.ts';
@@ -45,8 +46,11 @@ export class Engine {
   private readonly configured: Promise<void>;
   private cache = new Map<string, Checked>();
 
-  constructor(binary: BinaryModule) {
-    this.linter = new LocalLinter({ binary, dialect: Dialect.American });
+  constructor(
+    binary: BinaryModule,
+    private readonly english: English,
+  ) {
+    this.linter = new LocalLinter({ binary, dialect: DIALECTS[english] });
     this.configured = this.configure();
     this.configured.catch(() => undefined);
   }
@@ -69,7 +73,7 @@ export class Engine {
       if (lookup) checked.sentences ??= splitSentences(chunk.text);
       const model = (lookup ? (checked.sentences ?? []) : []).flatMap((sentence) => {
         const edits = lookup?.(sentence.text);
-        if (edits) return modelIssues(sentence, edits, checked.misspelled);
+        if (edits) return inEnglish(modelIssues(sentence, edits, checked.misspelled), this.english);
         unchecked.push({ ...sentence, start: sentence.start + chunk.start });
         return [];
       });
@@ -126,7 +130,7 @@ export class Engine {
     const misspelled = found.filter((issue) => issue.spelling);
     return {
       foreign: hasForeignSpelling(text, misspelled),
-      rules: ruleIssues(text),
+      rules: inEnglish(ruleIssues(text), this.english),
       harper: quiet(text, found),
       misspelled,
     };

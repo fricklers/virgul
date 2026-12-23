@@ -23,7 +23,7 @@ const REGULAR = set(`
 accept add agree allow answer arrive ask attend believe call cancel change check clean click close collaborate complete
 confirm contact continue cook create decide deliver describe design develop discuss download enjoy explain finish fix
 follow happen hate help hope improve install invite join learn like listen live look love manage move need offer open
-order organize pick plan play prefer prepare present provide receive remember remove repeat reply return save schedule
+order organize organise pick plan play prefer prepare present provide receive remember remove repeat reply return save schedule
 share start stay stop study suggest support talk test travel try turn update upload use visit wait walk want watch wish
 work
 `);
@@ -114,7 +114,7 @@ const OWNED = any(
   set('car house laptop phone bike ticket question idea problem meeting appointment suggestion job dog cat'),
 );
 const PERSON = any(
-  set('brother sister mother father mom dad friend wife husband boss manager colleague teacher neighbor'),
+  set('brother sister mother father mom mum dad friend wife husband boss manager colleague teacher neighbor neighbour'),
 );
 const ER = any(
   set(
@@ -438,7 +438,7 @@ export const RULES: Rule[] = [
   rule(
     'head-noun-agreement',
     'The verb belongs to the first noun, which is singular.',
-    `${START}(?:the|this|my|our)\\s+(?:list|quality|price|cost|purpose|status|size|amount|name|color|meaning|goal|owner|author|title)\\s+of\\s+(?:(?:the|my|our|these|those)\\s+)?(?:\\w+\\s+)?\\w{2,}(?<!ss|us|is)s\\s+(?<x>are|were|have)\\b`,
+    `${START}(?:the|this|my|our)\\s+(?:list|quality|price|cost|purpose|status|size|amount|name|colou?r|meaning|goal|owner|author|title)\\s+of\\s+(?:(?:the|my|our|these|those)\\s+)?(?:\\w+\\s+)?\\w{2,}(?<!ss|us|is)s\\s+(?<x>are|were|have)\\b`,
     (m) => pick({ are: 'is', were: 'was', have: 'has' }, m.groups.x),
     [['The list of items are on the desk.', 'The list of items is on the desk.']],
     ['A number of people are here.', 'The list of items is on the desk.', 'The group of friends are here.'],

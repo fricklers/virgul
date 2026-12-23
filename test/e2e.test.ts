@@ -251,7 +251,7 @@ describe('extension', { concurrency: 3 }, () => {
       ['https://app.notion.com/*', 'https://docs.google.com/*', 'https://mail.google.com/*'],
     );
     await page.click('#area');
-    await page.keyboard.type('She dont know.');
+    await page.keyboard.type('She dont know the colour.');
     await page.waitForTimeout(1200);
     assert.equal(await page.locator('[popover]').count(), 0);
     const popup = await openPopup(context);
@@ -263,6 +263,8 @@ describe('extension', { concurrency: 3 }, () => {
     await popup.screenshot({ path: `${SHOTS}/popup-site-off.png` });
     await popup.getByText('Check 127.0.0.1').click();
     await page.bringToFront();
+    await waitLines(cdp, 2);
+    await popup.getByLabel('English').selectOption('British');
     await waitLines(cdp, 1);
     assert.equal(await model.isEnabled(), true);
     await popup.screenshot({ path: `${SHOTS}/popup-site-on.png` });

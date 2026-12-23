@@ -1,3 +1,4 @@
+import { isEnglish } from './locale.ts';
 import { readSettings, updateSettings } from './settings.ts';
 import { ALL_SITES, hasAccess, isOn, originsOf, switchSite, isDocsEditor, isSupported } from './sites.ts';
 
@@ -11,6 +12,7 @@ const site = element('site', HTMLSpanElement);
 const active = element('active', HTMLInputElement);
 const all = element('all', HTMLInputElement);
 const model = element('model', HTMLInputElement);
+const english = element('english', HTMLSelectElement);
 const status = element('status', HTMLParagraphElement);
 const websites = element('websites', HTMLElement);
 const noSites = element('no-sites', HTMLParagraphElement);
@@ -71,6 +73,7 @@ async function render(): Promise<void> {
   all.checked = settings.allSites;
   model.checked = settings.model;
   model.disabled = host !== null && !active.checked;
+  english.value = settings.english;
   websites.hidden = settings.allSites;
   showList(siteList, noSites, settings.sites, (name) =>
     change(() => updateSettings(({ sites }) => ({ sites: sites.filter((other) => other !== name) }))),
@@ -112,6 +115,10 @@ all.addEventListener('change', () => {
 model.addEventListener('change', () => {
   const checked = model.checked;
   change(() => updateSettings(() => ({ model: checked })));
+});
+english.addEventListener('change', () => {
+  const { value } = english;
+  if (isEnglish(value)) change(() => updateSettings(() => ({ english: value })));
 });
 
 void run(async () => {

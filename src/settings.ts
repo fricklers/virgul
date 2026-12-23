@@ -1,13 +1,22 @@
+import type { English } from './english.ts';
+import { browserEnglish, isEnglish } from './locale.ts';
 import { DEFAULT_SITES } from './sites.ts';
 
-export type Settings = { words: string[]; sites: string[]; allSites: boolean; offHosts: string[]; model: boolean };
+export type Settings = {
+  words: string[];
+  sites: string[];
+  allSites: boolean;
+  offHosts: string[];
+  model: boolean;
+  english: English;
+};
 
 export function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [];
 }
 
 export async function readSettings(): Promise<Settings> {
-  const stored = await chrome.storage.local.get(['words', 'sites', 'allSites', 'offHosts', 'model']);
+  const stored = await chrome.storage.local.get(['words', 'sites', 'allSites', 'offHosts', 'model', 'english']);
   const offHosts = strings(stored.offHosts);
   return {
     words: strings(stored.words),
@@ -16,6 +25,7 @@ export async function readSettings(): Promise<Settings> {
     allSites: stored.allSites === true,
     offHosts,
     model: stored.model !== false,
+    english: isEnglish(stored.english) ? stored.english : browserEnglish(navigator.languages),
   };
 }
 

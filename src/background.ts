@@ -35,8 +35,9 @@ let syncs: Promise<void> = Promise.resolve();
 const locked = chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
 async function startEngine(): Promise<Engine> {
-  const engine = new Engine(createBinaryModuleFromUrl(chrome.runtime.getURL('harper.wasm'), 'full'));
-  await engine.setWords((await readSettings()).words);
+  const { words, english } = await readSettings();
+  const engine = new Engine(createBinaryModuleFromUrl(chrome.runtime.getURL('harper.wasm'), 'full'), english);
+  await engine.setWords(words);
   return engine;
 }
 
@@ -267,6 +268,7 @@ async function onSettingsChanged({
   allSites,
   offHosts,
   model,
+  english,
 }: Record<string, chrome.storage.StorageChange>): Promise<void> {
   settings = null;
   if (model) {
@@ -282,6 +284,10 @@ async function onSettingsChanged({
   if (words) {
     reloads = reloads.then(reloadDictionary);
     await reloads;
+    await refreshTabs(false);
+  }
+  if (english) {
+    enginePromise = null;
     await refreshTabs(false);
   }
   if (sites || allSites || offHosts) {
