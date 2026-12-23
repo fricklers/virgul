@@ -38,10 +38,14 @@ export function frameHost({ url, origin }: { url?: string; origin?: string }): s
 }
 
 export function switchSite({ sites, allSites, offHosts }: Settings, host: string, on: boolean): Partial<Settings> {
-  const list = allSites ? offHosts : sites;
-  const others = list.filter((other) => other !== host);
-  const next = on === allSites ? others : [...others, host];
-  return allSites ? { offHosts: next } : { sites: next };
+  const without = (list: string[]): string[] => list.filter((other) => other !== host);
+  if (allSites) return { offHosts: on ? without(offHosts) : [...without(offHosts), host] };
+  return on ? { sites: [...without(sites), host], offHosts: without(offHosts) } : { sites: without(sites) };
+}
+
+export function switchAll({ sites, allSites, offHosts }: Settings, on: boolean): Partial<Settings> {
+  if (on || !allSites) return { allSites: on };
+  return { allSites: false, sites: sites.filter((host) => !offHosts.includes(host)) };
 }
 
 export function switchStrict({ strictSites }: Settings, host: string, strict: boolean): Partial<Settings> {

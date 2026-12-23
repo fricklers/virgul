@@ -1,6 +1,16 @@
 import { isEnglish } from './locale.ts';
 import { readSettings, updateSettings } from './settings.ts';
-import { ALL_SITES, hasAccess, isOn, originsOf, switchSite, switchStrict, isDocsEditor, isSupported } from './sites.ts';
+import {
+  ALL_SITES,
+  hasAccess,
+  isOn,
+  originsOf,
+  switchAll,
+  switchSite,
+  switchStrict,
+  isDocsEditor,
+  isSupported,
+} from './sites.ts';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
@@ -119,7 +129,7 @@ all.addEventListener('change', () => {
   const allSites = all.checked;
   change(async () => {
     if (allSites && !(await chrome.permissions.request({ origins: ALL_SITES }))) return;
-    await updateSettings(() => ({ allSites }));
+    await updateSettings((latest) => switchAll(latest, allSites));
   });
 });
 model.addEventListener('change', () => {

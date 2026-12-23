@@ -1,6 +1,6 @@
-import { readSettings } from '../src/settings.ts';
+import { readSettings, type Settings } from '../src/settings.ts';
 import { fromRaw, pickWindow, placeGroups, toRaw, toReadable } from '../src/docs-text.ts';
-import { ALL_SITES, DEFAULT_SITES, isOn, originsOf, switchSite } from '../src/sites.ts';
+import { ALL_SITES, DEFAULT_SITES, isOn, originsOf, switchAll, switchSite } from '../src/sites.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { before, describe, test } from 'node:test';
@@ -198,8 +198,8 @@ test('switchSite edits the list that is in use', () => {
     model: true,
     english: 'en-US' as const,
   };
-  assert.deepEqual(switchSite(settings, 'c.com', true), { sites: ['a.com', 'c.com'] });
-  assert.deepEqual(switchSite(settings, 'a.com', true), { sites: ['a.com'] });
+  assert.deepEqual(switchSite(settings, 'c.com', true), { sites: ['a.com', 'c.com'], offHosts: ['b.com'] });
+  assert.deepEqual(switchSite(settings, 'a.com', true), { sites: ['a.com'], offHosts: ['b.com'] });
   assert.deepEqual(switchSite(settings, 'a.com', false), { sites: [] });
   const everywhere = { ...settings, allSites: true };
   assert.deepEqual(switchSite(everywhere, 'c.com', false), { offHosts: ['b.com', 'c.com'] });
@@ -208,6 +208,15 @@ test('switchSite edits the list that is in use', () => {
     [isOn(settings, 'a.com'), isOn(settings, 'c.com'), isOn(everywhere, 'c.com'), isOn(everywhere, 'b.com')],
     [true, false, true, false],
   );
+  const after = (...steps: ((latest: Settings) => Partial<Settings>)[]): string[] =>
+    steps.reduce<Settings>((latest, step) => ({ ...latest, ...step(latest) }), settings).sites;
+  const all = (on: boolean) => (latest: Settings) => switchAll(latest, on);
+  const a = (on: boolean) => (latest: Settings) => switchSite(latest, 'a.com', on);
+  assert.deepEqual(after(all(true), all(false)), ['a.com']);
+  assert.deepEqual(after(all(true), a(false), all(false)), []);
+  assert.deepEqual(after(all(true), a(false), a(true), all(false)), ['a.com']);
+  assert.deepEqual(after(all(true), a(false), all(false), a(true), all(true), all(false)), ['a.com']);
+  assert.deepEqual(switchAll({ ...settings, offHosts: ['a.com'] }, false), { allSites: false });
 });
 
 test('sites switched off before the website list existed stay off', async (t) => {

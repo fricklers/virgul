@@ -21,7 +21,7 @@ Point at or click underlined text to see fixes. Red is spelling, blue is everyth
 
 <img src="docs/screenshots/popup.png" width="292" alt="The toolbar popup with a switch for the site, how strict to be there, switches for all websites and the deeper grammar check, the kind of English, then the list of websites and the dictionary.">
 
-virgül only runs on the websites you choose. Gmail, Google Docs and Notion (`app.notion.com`) are on from the start, and you can remove them. To add a site, open it and switch on "Check ..." in the popup. Chrome asks once for access to that site, and open tabs work right away, except a Google Doc, which needs a reload. "Check all websites" is off by default. While it is on, switching a site off makes it an exception. A form embedded from another site is only checked if that site is switched on too.
+virgül only runs on the websites you choose. Gmail, Google Docs and Notion (`app.notion.com`) are on from the start, and you can remove them. To add a site, open it and switch on "Check ..." in the popup. Chrome asks once for access to that site, and open tabs work right away, except a Google Doc, which needs a reload. "Check all websites" is off by default. While it is on, switching a site off makes it an exception, and the site stays off after you switch "Check all websites" off. A form embedded from another site is only checked if that site is switched on too.
 
 "Writing here" in the popup sets how strict virgül is on the site you are on. **Casual** leaves chat language alone: "gonna", "tbh", "dont", a lowercase "i", "less people", "Me and Tom went" and questions like "How it works?". It still flags typos, wrong words and broken agreement. **Strict** flags those too, along with style points such as a missing Oxford comma. Google Docs and Notion start as Strict (`STRICT_SITES` in `src/sites.ts`), every other site as Casual, and virgül remembers what you choose. What only Strict flags is decided in `src/strict.ts`, and by the last argument of a rule in `src/rules.ts`.
 
@@ -49,7 +49,7 @@ Google Docs draws its text as an image, so virgül cannot read it like a normal 
 - `src/docs.ts` runs in the extension's own isolated world and talks to it over a private channel that is set up before any script of the page runs.
 - `src/docs-text.ts` matches the boxes to the text, so underlines land under the right words.
 
-A fix is only applied if the document still has the exact text that was checked, and it is never tried twice. View-only documents, links, code fonts, text that someone suggested deleting, and anything across an image or a chip are left alone. In a document longer than 30,000 characters, the part around your cursor is checked. Google can change or remove this feature at any time. If underlines stop appearing in Docs, that is the first thing to check.
+A fix is only applied if the document still has the exact text that was checked, and it is never tried twice. View-only documents, links, text that someone suggested deleting, and anything across an image or a chip are left alone. So is a suggestion that touches code-font text, or text that is not on screen, because its font is unknown. Docs is read every 0.4 seconds, but underlines are only redrawn when something changed. In a document longer than 30,000 characters, the part around your cursor is checked. Google can change or remove this feature at any time. If underlines stop appearing in Docs, that is the first thing to check.
 
 ## Grammar model
 

@@ -6,7 +6,7 @@ export type Group = string[];
 const WINDOW = 30_000;
 const MARGIN = 5_000;
 const OBJECT = '\ufffc';
-const FILLER = /[\s\p{Co}\p{Cc}\ufffc]/u;
+export const FILLER = /[\s\p{Co}\p{Cc}\ufffc]/u;
 const MARKER = /^(?:[^\p{L}\p{N}]+|\(?(?:\p{N}+|\p{L}|[ivxlcdm]+)(?:[.)]\p{N}*)*)$/iu;
 
 function cutBefore(raw: string, limit: number): number {
