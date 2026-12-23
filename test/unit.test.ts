@@ -79,6 +79,11 @@ describe('engine', () => {
       ['Maybe i can come.', ['i']],
       ['We need eggs, milk and bread.', ['milk']],
       ['Me and him went home.', ['Me and him']],
+      ['Me and Tom went home.', ['Me and Tom']],
+      ['I wont go.', ['wont']],
+      ['They werent there.', ['werent']],
+      ['They arent here.', ['arent']],
+      ['Itll be fine.', ['Itll']],
       ['There are less bugs now.', ['less']],
       ['How it works?', ['How it works']],
       ['The food was very good.', ['very good']],
@@ -102,6 +107,10 @@ describe('engine', () => {
     ];
     const [only, ...rest] = (await engine.check('i dont know was it is.', false, lookup)).issues;
     assert.deepEqual([only?.text, rest], ['was', []]);
+    const pronoun = () => [{ start: 0, end: 2, text: 'I' }];
+    assert.deepEqual((await engine.check('Me and Tom went home.', false, pronoun)).issues, []);
+    const agreement = () => [{ start: 4, end: 8, text: "doesn't" }];
+    assert.equal((await engine.check('She dont know.', false, agreement)).issues.length, 1);
   });
 
   test('leaves correct English and other languages alone', async () => {

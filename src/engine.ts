@@ -82,9 +82,9 @@ export class Engine {
         unchecked.push({ ...sentence, start: sentence.start + chunk.start });
         return [];
       });
-      const groups = [checked.rules, model, checked.harper];
-      const shown = strict ? groups : groups.map((issues) => issues.filter((issue) => !issue.strict));
-      return withoutOverlap(...shown).map((issue) => ({
+      const found = withoutOverlap(checked.rules, model, checked.harper);
+      const shown = strict ? found : found.filter((issue) => !issue.strict);
+      return shown.map((issue) => ({
         ...issue,
         start: issue.start + chunk.start,
         end: issue.end + chunk.start,

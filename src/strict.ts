@@ -3,22 +3,43 @@ const set = (text: string): Set<string> => new Set(text.trim().split(/\s+/));
 const STRICT_KINDS = new Set(['Capitalization', 'Enhancement', 'Formatting', 'Readability', 'Redundancy', 'Style']);
 
 const CHAT = set(`
-abt afaik aint asap bc brb btw convo coz cuz defo dunno fyi gimme gonna gotcha gotta hahaha hmmm idk iirc ikr im ima imho
+abt afaik aint asap bc brb btw convo coz cuz defo dunno fyi gimme gonna gotcha gotta hahaha hmmm idk iirc ikr ima imho
 imma imo kinda lemme lmao lol lotta msg np nvm ok omg outta pls plz ppl probs r rn sorta sry srsly tbh tho thru thx til
 tmr tmrw ttyl ty tysm u ur wanna whatcha ya yall
 `);
 
-const CONTRACTION =
-  /^(?:\p{L}+n't|i'm|(?:i|you|we|they)'ve|(?:you|we|they)'re|\p{L}+'ll|(?:he|she|that|what|here|there|where|how|who)'s)$/u;
-const OTHER_WORDS = set('hell ill its lets shell well were');
+const NO_APOSTROPHE = set(`
+arent cant couldnt didnt doesnt dont hadnt hasnt havent heres hes hows im isnt itll ive mustnt shes shouldnt thatll thats
+theres theyll theyre theyve wasnt werent weve whats wheres whos wont wouldnt youll youre youve
+`);
 
-const LOOSE_SWAPS = new Set(['me i', 'him he', 'her she', 'us we', 'them they', 'i me', 'less fewer', 'who whom']);
+const SUBJECTS = new Map([
+  ['me', 'i'],
+  ['him', 'he'],
+  ['her', 'she'],
+  ['us', 'we'],
+  ['them', 'they'],
+]);
+const LOOSE_SWAPS = new Set(['i me', 'less fewer', 'who whom']);
 
 const wordsOf = (text: string): string[] => text.toLowerCase().replaceAll('’', "'").trim().split(/\s+/);
 
 function isLooseSwap(from: string, to: string): boolean {
-  if (from === to || LOOSE_SWAPS.has(`${from} ${to}`)) return true;
-  return CONTRACTION.test(to) && to.replace("'", '') === from && !OTHER_WORDS.has(from);
+  return (
+    from === to ||
+    SUBJECTS.get(from) === to ||
+    LOOSE_SWAPS.has(`${from} ${to}`) ||
+    (NO_APOSTROPHE.has(from) && to.replace("'", '') === from)
+  );
+}
+
+function isSamePair(before: string[], after: string[]): boolean {
+  const people = (words: string[]): string =>
+    words
+      .map((word) => SUBJECTS.get(word) ?? word)
+      .toSorted()
+      .join(' ');
+  return before.includes('and') && people(before) === people(after);
 }
 
 export function isStrictKind(kind: string): boolean {
@@ -28,7 +49,9 @@ export function isStrictKind(kind: string): boolean {
 export function isStrictChange(original: string, fix: string | undefined): boolean {
   const before = wordsOf(original);
   if (before.every((word) => CHAT.has(word))) return true;
+  if (before.every((word) => NO_APOSTROPHE.has(word)) && !/['’]/.test(fix ?? '')) return true;
   if (fix === undefined) return false;
   const after = wordsOf(fix);
+  if (isSamePair(before, after)) return true;
   return before.length === after.length && before.every((word, index) => isLooseSwap(word, after[index] ?? ''));
 }

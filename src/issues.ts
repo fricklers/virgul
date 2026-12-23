@@ -57,7 +57,8 @@ function preferContraction(issue: Issue): Issue {
   if (!issue.spelling) return issue;
   const bare = (value: string): string => value.toLowerCase().replaceAll(/['’]/g, '');
   const contraction = issue.fixes.find((fix) => /['’]/.test(fix.text) && bare(fix.text) === issue.text.toLowerCase());
-  return contraction ? { ...issue, fixes: [contraction] } : issue;
+  if (!contraction) return issue;
+  return { ...issue, strict: isStrictChange(issue.text, contraction.text), fixes: [contraction] };
 }
 
 export function quiet(text: string, issues: Issue[], words: Set<string>): Issue[] {
