@@ -55,6 +55,9 @@ describe('engine', () => {
     const removal = [{ start: 7, end: 14, text: '' }];
     const [repeated] = (await british.check('I have gotten gotten better.', () => removal)).issues;
     assert.equal(repeated?.fixes[0]?.label, 'Remove “gotten”');
+    await british.setWords(['reno']);
+    assert.deepEqual((await british.check('I wrote about the reno with a biro.')).issues, []);
+    assert.equal((await british.check('We left. biro ink is blue.')).issues[0]?.fixes[0]?.text, 'Biro');
     const text = 'We ate dosa and paneer for lunch.';
     const indian = new Engine(binary, 'en-IN');
     await indian.setWords(['fricklerzz']);

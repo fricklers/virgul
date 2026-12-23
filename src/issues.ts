@@ -40,6 +40,14 @@ function isMidSentenceName(text: string, issue: Issue): boolean {
   return issue.spelling && /^\p{Lu}/u.test(issue.text) && !SENTENCE_START.test(text.slice(0, issue.start));
 }
 
+function isKnownInLowercase(text: string, issue: Issue, words: Set<string>): boolean {
+  return (
+    words.has(issue.text) &&
+    issue.fixes.every((fix) => fix.text.toLowerCase() === issue.text) &&
+    !SENTENCE_START.test(text.slice(0, issue.start))
+  );
+}
+
 function preferContraction(issue: Issue): Issue {
   if (!issue.spelling) return issue;
   const bare = (value: string): string => value.toLowerCase().replaceAll(/['’]/g, '');
@@ -47,8 +55,10 @@ function preferContraction(issue: Issue): Issue {
   return contraction ? { ...issue, fixes: [contraction] } : issue;
 }
 
-export function quiet(text: string, issues: Issue[]): Issue[] {
-  return issues.filter((issue) => !isMidSentenceName(text, issue)).map(preferContraction);
+export function quiet(text: string, issues: Issue[], words: Set<string>): Issue[] {
+  return issues
+    .filter((issue) => !isMidSentenceName(text, issue) && !isKnownInLowercase(text, issue, words))
+    .map(preferContraction);
 }
 
 function firstEndingAfter(sorted: Issue[], position: number): number {

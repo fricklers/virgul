@@ -45,6 +45,7 @@ export class Engine {
   private readonly linter: LocalLinter;
   private readonly configured: Promise<void>;
   private cache = new Map<string, Checked>();
+  private words = new Set<string>();
 
   constructor(
     binary: BinaryModule,
@@ -62,7 +63,8 @@ export class Engine {
 
   async setWords(words: string[]): Promise<void> {
     await this.linter.clearWords();
-    await this.linter.importWords([...LOCAL_WORDS[this.english], ...words]);
+    this.words = new Set([...LOCAL_WORDS[this.english], ...words]);
+    await this.linter.importWords([...this.words]);
     this.cache = new Map();
   }
 
@@ -131,7 +133,7 @@ export class Engine {
     return {
       foreign: hasForeignSpelling(text, misspelled),
       rules: inEnglish(ruleIssues(text), this.english),
-      harper: quiet(text, found),
+      harper: quiet(text, found, this.words),
       misspelled,
     };
   }
