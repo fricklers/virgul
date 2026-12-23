@@ -12,11 +12,13 @@ export const DIALECTS: Record<English, Dialect> = {
 };
 
 const DOUBLED_L =
-  /\b((?:re|un|mis)?(?:cancel|channel|counsel|dial|enamel|equal|fuel|initial|jewel|label|level|marvel|model|panel|parcel|pedal|pencil|quarrel|ravel|rival|shovel|signal|spiral|total|travel|tunnel))l?(ed|ing)\b/gi;
+  /\b((?:back|dis|im|mis|re|sub|un)?(?:barrel|bedevil|bejewel|cancel|carol|channel|chisel|counsel|cudgel|dial|drivel|duel|embowel|enamel|equal|flannel|fuel|funnel|gambol|gravel|grovel|hevel|initial|jewel|kennel|label|level|libel|marshal|marvel|model|panel|parcel|pedal|pencil|pummel|quarrel|ravel|revel|rival|shovel|shrivel|signal|snivel|snorkel|spiral|stencil|swivel|tassel|total|towel|travel|trowel|tunnel))l?(ed|ing)\b/gi;
+const NEVER_DOUBLED = /\b(?:(focus|bias)s|(gossip)p|(parallel)l|(ricochet)t)(ed|ing)\b/gi;
 
 function respell(text: string, english: English): string {
-  if (english === 'en-US') return text.replaceAll(DOUBLED_L, '$1$2');
-  const doubled = text.replaceAll(DOUBLED_L, '$1l$2');
+  const single = text.replaceAll(NEVER_DOUBLED, '$1$2$3$4$5');
+  if (english === 'en-US') return single.replaceAll(DOUBLED_L, '$1$2').replaceAll(/\b(worship)p(ed|ing)\b/gi, '$1$2');
+  const doubled = single.replaceAll(DOUBLED_L, '$1l$2');
   return english === 'en-CA' ? doubled : doubled.replaceAll(/\b(g)otten\b/gi, '$1ot');
 }
 
