@@ -107,6 +107,14 @@ describe('engine', () => {
     ];
     const [only, ...rest] = (await engine.check('i dont know was it is.', false, lookup)).issues;
     assert.deepEqual([only?.text, rest], ['was', []]);
+    for (const [text, fix] of [
+      ['I wont go.', "won't"],
+      ['They werent there.', "weren't"],
+      ['I aint going.', "ain't"],
+      ['Im late.', "I'm"],
+      ['Itll be fine.', "It'll"],
+    ] as const)
+      assert.equal((await engine.check(text, true)).issues[0]?.fixes[0]?.text, fix);
     const pronoun = () => [{ start: 0, end: 2, text: 'I' }];
     assert.deepEqual((await engine.check('Me and Tom went home.', false, pronoun)).issues, []);
     const agreement = () => [{ start: 4, end: 8, text: "doesn't" }];

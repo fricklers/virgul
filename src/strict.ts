@@ -9,7 +9,7 @@ tmr tmrw ttyl ty tysm u ur wanna whatcha ya yall
 `);
 
 const NO_APOSTROPHE = set(`
-arent cant couldnt didnt doesnt dont hadnt hasnt havent heres hes hows im isnt itll ive mustnt shes shouldnt thatll thats
+aint arent cant couldnt didnt doesnt dont hadnt hasnt havent heres hes hows im isnt itll ive mustnt shes shouldnt thatll thats
 theres theyll theyre theyve wasnt werent weve whats wheres whos wont wouldnt youll youre youve
 `);
 
@@ -23,6 +23,11 @@ const SUBJECTS = new Map([
 const LOOSE_SWAPS = new Set(['i me', 'less fewer', 'who whom']);
 
 const wordsOf = (text: string): string[] => text.toLowerCase().replaceAll('’', "'").trim().split(/\s+/);
+
+export function withApostrophe(word: string): string | null {
+  if (!NO_APOSTROPHE.has(word.toLowerCase())) return null;
+  return word.replace(/(?:t|m|s|ve|re|ll)$/i, "'$&").replace(/^i(?='(?:m|ve)$)/i, 'I');
+}
 
 function isLooseSwap(from: string, to: string): boolean {
   return (

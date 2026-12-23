@@ -1,6 +1,6 @@
 import type { ModelEdit } from './gector.ts';
 import { checkRules } from './rules.ts';
-import { isStrictChange } from './strict.ts';
+import { isStrictChange, withApostrophe } from './strict.ts';
 import type { Chunk } from './text.ts';
 import type { Issue } from './types.ts';
 
@@ -54,6 +54,8 @@ function isKnownInLowercase(text: string, issue: Issue, words: Set<string>): boo
 }
 
 function preferContraction(issue: Issue): Issue {
+  const known = withApostrophe(issue.text);
+  if (known) return { ...issue, strict: true, fixes: [{ label: known, text: known }] };
   if (!issue.spelling) return issue;
   const bare = (value: string): string => value.toLowerCase().replaceAll(/['’]/g, '');
   const contraction = issue.fixes.find((fix) => /['’]/.test(fix.text) && bare(fix.text) === issue.text.toLowerCase());
