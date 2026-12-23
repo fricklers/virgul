@@ -819,6 +819,26 @@ export const RULES: Rule[] = [
     ['Your welcome email went out.', 'Your so-called friend left.', 'Your not-so-secret plan.'],
   ),
   rule(
+    'id-would',
+    'Use an apostrophe in "I\'d".',
+    `(?<=(?:^|[.!?,;:]\\s+|\\b(?:and|but|so|because|if|then|think|said|yes|well)\\s+)["“(]?)(?<x>id\\s+(?:(?:really|also|still|just|never|probably|definitely|even)\\s+)?(?:like(?!\\s*['"%=\\d])|love|hate|rather|prefer|say|suggest|recommend|appreciate|be|go|have|need|want|do|get|take|try|ask|buy|wait)\\b)`,
+    (m) => [`I'd${m.groups.x.slice(2)}`],
+    [
+      ['Id like that.', "I'd like that."],
+      ['Yes, id love to come.', "Yes, I'd love to come."],
+      ['Yes, id go.', "Yes, I'd go."],
+      ['I think id really prefer Monday.', "I think I'd really prefer Monday."],
+    ],
+    [
+      'Id numbers are private.',
+      'The user id like this one is short.',
+      "Select it where a = 1 and id like '%x'.",
+      'If id is empty, stop.',
+      "I'd like that.",
+    ],
+    true,
+  ),
+  rule(
     'lets',
     'Use "let\'s" for "let us".',
     `(?<=^[-*•"“(]?[ \\t]*|[.!?]["”)]?\\s+|\\b(?:so|ok|okay|now),?\\s+)(?<x>lets)(?=\\s+(?:not\\s+)?${any(set('go do see take make get start try meet talk discuss schedule plan call check fix have be say use keep move wait look focus continue build add'))}\\b(?!\\s+of\\b))`,
