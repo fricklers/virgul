@@ -1,37 +1,33 @@
 # Working on virgül
 
-Read `README.md` first for what virgül does and how the parts fit together. This file only has the rules that are easy to miss.
+virgül is a private grammar checker for Chrome that has to be fast, accurate and safe on any page. `README.md` explains what it does and how the parts fit together. This file covers what the code does not show.
 
-## Always
+## What good looks like
 
-- Use bun for everything. Run `bun run verify` before you call a change done.
-- Every change to the extension itself bumps the version in both `package.json` and `static/manifest.json`. Changes to docs or tests alone do not.
-- Update `README.md` in the same change when behavior, permissions or limits change. Retake `docs/screenshots/` when the interface changes.
-- This repo is public. Keep names, local paths and private text out of code, tests, screenshots and commits.
+- **Private:** text stays on the computer. virgül makes no network requests at runtime, stores only settings and dictionary words, and reads a page only after the background worker confirms that the site is on.
+- **Safe:** pages are untrusted, so their text is rendered with `textContent`, and events the page could fake are ignored.
+- **Careful with someone's writing:** a fix is applied only where the text still matches what was checked. A missed mistake is better than a false alarm or a damaged document.
+- **Quiet:** the suggestion card shows fixes without explanations. The name is lowercase everywhere.
 
-## Ask first
+Do what was asked. If you notice other work worth doing, list it at the end and leave it alone. Check with the owner before adding a permission, a runtime dependency, a network request or another language.
 
-- New permissions, host permissions or runtime dependencies.
-- Anything that sends data out. virgül makes no network requests at runtime, and only `build.ts` downloads anything.
-- Languages other than US English. Other languages are skipped on purpose.
+## Testing
 
-## Code
+Tests here are few on purpose. Add one for a bug that was fixed or for something that would break without anyone noticing, and extend an existing test when you can. Grammar rules carry their own `bad` and `ok` examples in `src/rules.ts`, so they need no separate test.
 
-- Page text is untrusted. Render it with `textContent`, never as HTML, and ignore events that are not trusted.
-- Read nothing from a page until the background worker confirms that the site is on, and stop when it is switched off.
-- Never log or store what someone typed. Only the settings and dictionary words are saved.
-- Add new files in `src/` to the list in the "source has no HTML injection" test in `test/unit.test.ts`.
-- A default site needs an entry in `DEFAULT_SITES` (`src/sites.ts`) and in `host_permissions` (`static/manifest.json`).
-- Each rule in `src/rules.ts` carries its own `bad` and `ok` examples. A missed mistake is better than a false alarm.
-- The suggestion card shows fixes only, no explanations. The name is always lowercase: virgül.
+While working, run the tests for what you changed, once. Run `bun run verify` once at the end. Skip benchmarks and repeat runs unless asked.
 
-## Browser tests
+- One-off browser scripts should use `browserPath()` from `test/browser.ts`, because the original Chromium app makes the macOS Dock resize on every launch.
+- Headless Chromium cannot click the permission dialog, so tests call `approve()` before switching a site on.
 
-- Start Chromium with `browserPath()` from `test/browser.ts`, also in one-off scripts. The original app makes the macOS Dock resize on every launch.
-- Headless Chromium cannot click the permission dialog. Use `approve()` in `test/e2e.test.ts` before switching a site on.
+## Shipping
+
+- bun handles everything: installing, building, testing, linting and formatting.
+- A change to the extension bumps the version in both `package.json` and `static/manifest.json`. Docs and tests do not need a bump.
+- `README.md` and `docs/screenshots/` change together with the behavior they describe.
+- The repo is public, so names, local paths and private text stay out of code, screenshots and commits.
+- A default site is listed in two places: `DEFAULT_SITES` in `src/sites.ts` and `host_permissions` in `static/manifest.json`.
 
 ## Google Docs
 
-- It relies on an undocumented Google feature. When it breaks, check on a real document first, because `test/docs.html` only imitates it.
-- Apply a fix only if the document still has the text that was checked, and never repeat a fix that failed.
-- Never type in or suggest changes to a document that is not yours.
+Docs support relies on an undocumented Google feature that can change at any time. `test/docs.html` only imitates it, so when something breaks, look at a real document first. Use a document you own, because typing in someone else's notifies them.
