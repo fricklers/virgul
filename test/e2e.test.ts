@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, describe, test, type TestContext } from 'node:test';
 import { browserPath } from './browser.ts';
-import { chromium, type BrowserContext, type CDPSession, type Page } from 'playwright';
+import { chromium, type BrowserContext, type CDPSession, type Page } from 'playwright-core';
 
 const DOCS = 'https://docs.google.com/document/d/1/edit';
 const SHOTS = '/tmp/playwright-mcp/virgul';
@@ -335,9 +335,10 @@ describe('extension', { concurrency: 3 }, () => {
     await page.keyboard.type(
       'We talked for a while and then agreed that my colleague Sam likes this replacment a lot.',
     );
-    const [line] = await waitLines(cdp, 1);
-    assert.ok(line);
-    const [x] = await center(cdp, line);
+    const [x] = await waitFor('underline', async () => {
+      const [line] = await lines(cdp);
+      return line && center(cdp, line).catch(() => undefined);
+    });
     const expected = await page.evaluate(() => {
       const label = [...document.querySelectorAll('text')].find((node) => node.textContent?.includes('replacment'));
       const start = label?.textContent?.indexOf('replacment') ?? 0;
@@ -359,16 +360,16 @@ describe('extension', { concurrency: 3 }, () => {
   test('Google Docs: links stay untouched and a paste that Docs ignores is not repeated', async (t) => {
     const session = await openDocs(t);
     const { page, cdp } = session;
-    await page.keyboard.type('She dont know.');
+    await page.keyboard.type('I like this replacment.');
     await waitLines(cdp, 1);
-    await fakeDocs(page, { links: [{ start: 1, end: 10 }] });
+    await fakeDocs(page, { links: [{ start: 1, end: 23 }] });
     await waitLines(cdp, 0);
     await fakeDocs(page, { links: [], ignorePaste: true });
     await waitLines(cdp, 1);
     await clickLine(session);
-    await clickButton(session, "don't");
+    await clickButton(session, 'replacement');
     await page.waitForTimeout(2000);
-    assert.equal(await docsText(page), '\u0003She dont know.\n');
+    assert.equal(await docsText(page), '\u0003I like this replacment.\n');
     assert.equal(
       await page.evaluate(() => (window as unknown as { fake: { setSelections: number } }).fake.setSelections),
       1,

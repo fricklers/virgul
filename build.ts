@@ -5,6 +5,8 @@ const MODEL = {
   'grammar.onnx': '40c5b4ac3b664a153855cada7c0438b1de796d2448b17f0916ae6f83b1bd439c',
   'grammar.json': 'aa2f5efc5f2b3b676d7fd16a78c5fda2df6b212a89dff4c39c93b152a8f03cc5',
 };
+const REFUSE_IMPORT =
+  "function refuseImport() { return Promise.reject(new Error('virgül does not load code at runtime')); }";
 
 async function digest(path: string): Promise<string> {
   const hash = new Bun.CryptoHasher('sha256');
@@ -41,6 +43,11 @@ const result = await Bun.build({
 });
 for (const log of result.logs) console.warn(log);
 if (!result.success) throw new Error('Build failed');
+for (const { path } of result.outputs) {
+  const code = await Bun.file(path).text();
+  const blocked = code.replace(/\bimport\s*\(/g, 'refuseImport(');
+  if (blocked !== code) await Bun.write(path, `${REFUSE_IMPORT}\n${blocked}`);
+}
 await cp('static', 'dist', { recursive: true });
 await cp('node_modules/harper.js/dist/harper_wasm_bg.wasm', 'dist/harper.wasm');
 await cp('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', 'dist/ort.wasm');

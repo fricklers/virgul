@@ -56,6 +56,7 @@ The model is an 8-bit copy of [Proofbird gector-bert-en](https://huggingface.co/
 ## Security
 
 - Extension pages and the worker have a content security policy that blocks requests to any other origin.
+- All code ships in the package. The bundled libraries contain a few calls that could load more code at runtime. virgül does not use them, and `build.ts` replaces them with an error.
 - Permissions are `storage`, `activeTab` and `scripting`, plus access to Gmail, Google Docs and Notion. Access to any other site is optional and asked for when you switch it on. Removing a site gives its access back.
 - Nothing is loaded into a page whose site is not switched on. A frame from another site inside a chosen page can get the script while Chrome still allows all sites, but no text is read there unless that site is switched on too. Chrome keeps the access from "Check all websites" after you switch it off, because giving it back would also take away the access to your chosen sites. virgül does not use it, and you can take it away under "Site access" on the extension's details page.
 - Only dictionary words, the website lists and the switches are stored. Text is held in memory.
@@ -67,7 +68,7 @@ The model is an 8-bit copy of [Proofbird gector-bert-en](https://huggingface.co/
 
 bun is the only tool: it installs, bundles, formats, lints, type checks and tests.
 
-`bun run verify` runs all of it plus `bun audit`. The browser tests need `bunx playwright install chromium` once. On macOS they run a background-only copy of it from the temporary folder (`test/browser.ts`), because the original flashes in the Dock on every launch. To fix formatting and lint findings, run `bun fmt && bun lint --fix`.
+`bun run verify` runs all of it plus `bun audit`. The browser tests need `bunx playwright-core install chromium` once. On macOS they run a background-only copy of it from the temporary folder (`test/browser.ts`), because the original flashes in the Dock on every launch. To fix formatting and lint findings, run `bun fmt && bun lint --fix`.
 
 ## Contributing
 

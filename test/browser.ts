@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { access, cp, mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from 'playwright-core';
 
 const exists = (path: string): Promise<boolean> =>
   access(path).then(
