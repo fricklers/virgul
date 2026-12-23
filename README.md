@@ -9,17 +9,21 @@ A private English (US) grammar and spelling checker for Chrome. It runs entirely
 1. Download or clone this repo, install [bun](https://bun.com) 1.5 or newer, then run `bun ci && bun run build`. The first build downloads the grammar model (112 MB) from this repo's `model-v1` release and checks its checksum.
 2. Open `chrome://extensions` and activate Developer mode.
 3. Choose "Load unpacked" and select `dist/`.
-4. Reload tabs that were already open.
+4. Reload Gmail and Notion tabs that were already open.
 
 After a code change, build again and press the reload icon on the extension card.
 
 ## Use
 
-Point at or click underlined text to see fixes. Red is spelling, blue is everything else. The toolbar popup switches virgül off per site and lists your dictionary. A `!` on the icon means the checker failed.
+Point at or click underlined text to see fixes. Red is spelling, blue is everything else. The toolbar popup lists your websites and your dictionary. A `!` on the icon means the checker failed.
 
 <img src="docs/screenshots/spelling.png" width="640" alt="A card under &quot;replacment&quot; with three spelling suggestions, Add to dictionary and Ignore.">
 
-<img src="docs/screenshots/popup.png" width="292" alt="The toolbar popup with a switch for the site, a switch for the deeper grammar check and the dictionary.">
+<img src="docs/screenshots/popup.png" width="292" alt="The toolbar popup with switches for the site, all websites and the deeper grammar check, then the list of websites and the dictionary.">
+
+virgül only runs on the websites you choose. Gmail and Notion (`app.notion.com`) are on from the start, and you can remove them. To add a site, open it and switch on "Check ..." in the popup. Chrome asks once for access to that site, and open tabs work right away. "Check all websites" is off by default. While it is on, switching a site off makes it an exception. A form embedded from another site is only checked if "Check all websites" is on.
+
+The starting list is `DEFAULT_SITES` in `src/sites.ts`, and each entry also needs a line under `host_permissions` in `static/manifest.json`.
 
 Suggestions come from three places. Where two flag the same words, the first in this list wins:
 
@@ -42,9 +46,10 @@ The model is an 8-bit copy of [Proofbird gector-bert-en](https://huggingface.co/
 ## Security
 
 - Extension pages and the worker have a content security policy that blocks requests to any other origin.
-- Permissions are `storage` and `activeTab`. The content script runs on all http and https pages because it has to read the field you type in.
-- Only dictionary words, switched-off sites and the model switch are stored. Text is held in memory.
-- On a switched-off site no text is read. When you focus a field, the page only asks the worker whether the site is on.
+- Permissions are `storage`, `activeTab` and `scripting`, plus access to Gmail and Notion. Access to any other site is optional and asked for when you switch it on. Removing a site gives its access back.
+- Nothing is loaded into a site that is not switched on. Chrome keeps the access from "Check all websites" after you switch it off, because giving it back would also take away the access to your chosen sites. virgül does not use it, and you can take it away under "Site access" on the extension's details page.
+- Only dictionary words, the website lists and the switches are stored. Text is held in memory.
+- When you switch a site off, tabs that are already open stop reading text at once. Until they are reloaded, focusing a field only asks the worker whether the site is on.
 - The interface lives in a closed shadow root, renders text only, and ignores clicks forged by the page.
 - Dependencies are pinned in `bun.lock`, and `trustedDependencies` is empty so no package can run install scripts.
 

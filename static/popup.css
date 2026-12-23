@@ -95,7 +95,7 @@ input:disabled {
   outline-offset: 2px;
 }
 ul {
-  max-height: 200px;
+  max-height: 160px;
   margin: 0;
   padding: 0;
   overflow-y: auto;

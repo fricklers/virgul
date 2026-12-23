@@ -8,10 +8,16 @@
   <body>
     <h1>virgül</h1>
     <label id="site-row"><span id="site"></span><input id="active" type="checkbox" role="switch" /></label>
+    <label><span>Check all websites</span><input id="all" type="checkbox" role="switch" /></label>
     <label><span>Deeper grammar check</span><input id="model" type="checkbox" role="switch" /></label>
     <p id="status" role="status" hidden></p>
+    <section id="websites">
+      <h2>Websites</h2>
+      <p id="no-sites">None yet. Open a site and switch it on here.</p>
+      <ul id="sites"></ul>
+    </section>
     <h2>Dictionary</h2>
-    <p id="empty">No words yet. Add them from a spelling suggestion.</p>
+    <p id="no-words">No words yet. Add them from a spelling suggestion.</p>
     <ul id="words"></ul>
     <script src="popup.js"></script>
   </body>

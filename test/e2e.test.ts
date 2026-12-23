@@ -37,7 +37,47 @@ type Node = {
   shadowRoots?: Node[];
 };
 
-async function open(t: TestContext, extension = resolve('dist')): Promise<Session> {
+async function openPopup(context: BrowserContext, url = origin): Promise<Page> {
+  const popup = await context.newPage();
+  await popup.setViewportSize({ width: 292, height: 440 });
+  await popup.addInitScript((address) => {
+    Object.defineProperty(chrome.tabs, 'query', { value: () => Promise.resolve([{ url: address }]) });
+  }, url);
+  await popup.goto(`chrome-extension://${new URL(context.serviceWorkers()[0]?.url() ?? '').hostname}/popup.html`);
+  await popup.getByText(/^(Check (?!all)|Not available)/).waitFor();
+  return popup;
+}
+
+const registered = (context: BrowserContext): Promise<string[]> =>
+  context.serviceWorkers()[0]?.evaluate(async () => {
+    const [script] = await chrome.scripting.getRegisteredContentScripts();
+    return (script?.matches ?? []).toSorted();
+  }) ?? Promise.resolve([]);
+
+async function approve(context: BrowserContext, origins: string[]): Promise<void> {
+  const id = new URL(context.serviceWorkers()[0]?.url() ?? '').hostname;
+  const settings = await context.newPage();
+  await settings.goto('chrome://extensions');
+  await settings.evaluate(
+    async ({ id: extension, origins: wanted }) => {
+      const { developerPrivate } = chrome as unknown as {
+        developerPrivate: { addHostPermission: (extension: string, origin: string) => Promise<void> };
+      };
+      for (const origin of wanted) await developerPrivate.addHostPermission(extension, origin);
+    },
+    { id, origins },
+  );
+  await settings.close();
+}
+
+async function switchOn(context: BrowserContext): Promise<void> {
+  const popup = await openPopup(context);
+  await popup.getByRole('switch', { name: 'Check 127.0.0.1' }).check();
+  await waitFor('site access', async () => (await registered(context)).includes('http://127.0.0.1/*'));
+  await popup.close();
+}
+
+async function open(t: TestContext, extension = resolve('dist'), on = true): Promise<Session> {
   const profile = await mkdtemp(join(tmpdir(), 'virgul-'));
   const context = await chromium.launchPersistentContext(profile, {
     executablePath,
@@ -50,10 +90,12 @@ async function open(t: TestContext, extension = resolve('dist')): Promise<Sessio
   });
   const outside: string[] = [];
   context.on('request', (request) => {
-    if (!request.url().startsWith(origin) && !request.url().startsWith('chrome-extension://'))
+    if (![origin, 'chrome-extension://', 'chrome://'].some((known) => request.url().startsWith(known)))
       outside.push(request.url());
   });
   if (context.serviceWorkers().length === 0) await context.waitForEvent('serviceworker');
+  await approve(context, ['http://127.0.0.1/*', 'https://127.0.0.1/*']);
+  if (on) await switchOn(context);
   const page = await context.newPage();
   await page.goto(origin);
   return { context, page, cdp: await context.newCDPSession(page), outside };
@@ -392,12 +434,12 @@ describe('extension', { concurrency: 3 }, () => {
     await popup.getByText('fricklerzz', { exact: true }).waitFor();
     await popup.setViewportSize({ width: 292, height: 300 });
     await popup.screenshot({ path: `${SHOTS}/popup.png` });
-    await popup.evaluate(() => chrome.storage.local.set({ offHosts: ['127.0.0.1'] }));
+    await popup.evaluate(() => chrome.storage.local.set({ sites: [] }));
     await page.bringToFront();
     await page.fill('#area', 'She dont like it.');
     await page.waitForTimeout(1200);
     assert.equal((await lines(cdp)).length, 0);
-    await popup.evaluate(() => chrome.storage.local.set({ offHosts: [] }));
+    await popup.evaluate(() => chrome.storage.local.set({ sites: ['127.0.0.1'] }));
     await waitLines(cdp, 1);
     const blocked = await popup.evaluate(() =>
       fetch('https://example.com/').then(
@@ -408,37 +450,90 @@ describe('extension', { concurrency: 3 }, () => {
     assert.equal(blocked, 'blocked');
   });
 
-  test('the popup makes the grammar switch inactive while the site is off', async (t) => {
-    const { context } = await open(t);
-    const id = new URL(context.serviceWorkers()[0]?.url() ?? '').hostname;
-    const popup = await context.newPage();
-    await popup.setViewportSize({ width: 292, height: 220 });
-    await popup.addInitScript(() => {
-      Object.defineProperty(chrome.tabs, 'query', {
-        value: () => Promise.resolve([{ url: 'https://mail.example.com/' }]),
-      });
-    });
-    await popup.goto(`chrome-extension://${id}/popup.html`);
-    const site = popup.getByRole('switch', { name: 'Check mail.example.com' });
-    const model = popup.getByRole('switch', { name: 'Deeper grammar check' });
-    await site.waitFor();
-    await waitFor('active switches', async () => (await site.isChecked()) && (await model.isChecked()));
-    assert.equal(await model.isEnabled(), true);
-    await popup.getByText('Check mail.example.com').click();
-    assert.equal(await model.isEnabled(), false);
-    await popup.screenshot({ path: `${SHOTS}/popup-site-off.png` });
-    await waitFor('saved switch', () =>
-      popup.evaluate(async () => {
-        const { offHosts } = await chrome.storage.local.get<{ offHosts?: string[] }>('offHosts');
-        return offHosts?.includes('mail.example.com') ?? false;
+  test('a site is untouched until it is switched on, then works in the open tab', async (t) => {
+    const { context, page, cdp } = await open(t, resolve('dist'), false);
+    assert.deepEqual(
+      await waitFor('default sites', async () => {
+        const found = await registered(context);
+        return found.length > 0 && found;
       }),
+      ['https://app.notion.com/*', 'https://mail.google.com/*'],
     );
-    await popup.reload();
-    await waitFor('inactive switch', async () => !(await model.isEnabled()));
+    await page.click('#area');
+    await page.keyboard.type('She dont know.');
+    await page.waitForTimeout(1200);
+    assert.equal(await page.locator('[popover]').count(), 0);
+    const popup = await openPopup(context);
+    const site = popup.getByRole('switch', { name: 'Check 127.0.0.1' });
+    const model = popup.getByRole('switch', { name: 'Deeper grammar check' });
+    assert.equal(await site.isChecked(), false);
+    assert.equal(await model.isEnabled(), false);
     assert.equal(await model.isChecked(), true);
-    await popup.getByText('Check mail.example.com').click();
+    await popup.screenshot({ path: `${SHOTS}/popup-site-off.png` });
+    await popup.getByText('Check 127.0.0.1').click();
+    await page.bringToFront();
+    await waitLines(cdp, 1);
     assert.equal(await model.isEnabled(), true);
-    assert.equal(await model.isChecked(), true);
+    await popup.screenshot({ path: `${SHOTS}/popup-site-on.png` });
+    await popup.getByRole('button', { name: 'Remove 127.0.0.1' }).click();
+    await waitLines(cdp, 0);
+    await waitFor('access given up', () =>
+      popup.evaluate(async () => !(await chrome.permissions.contains({ origins: ['http://127.0.0.1/*'] }))),
+    );
+    assert.equal(await site.isChecked(), false);
+    await site.check();
+    await waitLines(cdp, 1);
+    assert.equal(await page.locator('[popover]').count(), 1);
+    for (const name of ['mail.google.com', 'app.notion.com', '127.0.0.1'])
+      await popup.getByRole('button', { name: `Remove ${name}` }).click();
+    await waitFor('nothing registered', async () => (await registered(context)).length === 0);
+    await popup.getByText('None yet.').waitFor();
+  });
+
+  test('all websites can be switched on, with exceptions, and off again', async (t) => {
+    const { context, page, cdp } = await open(t, resolve('dist'), false);
+    await page.click('#area');
+    await page.keyboard.type('She dont know.');
+    await approve(context, ['http://*/*', 'https://*/*']);
+    const popup = await openPopup(context);
+    const all = popup.getByRole('switch', { name: 'Check all websites' });
+    const site = popup.getByRole('switch', { name: 'Check 127.0.0.1' });
+    assert.equal(await all.isChecked(), false);
+    await all.check();
+    await waitLines(cdp, 1);
+    await waitFor('site on', () => site.isChecked());
+    assert.equal(await popup.getByText('Websites', { exact: true }).isVisible(), false);
+    await popup.screenshot({ path: `${SHOTS}/popup-all.png` });
+    await site.uncheck();
+    await waitLines(cdp, 0);
+    await site.check();
+    await waitLines(cdp, 1);
+    await all.uncheck();
+    await waitLines(cdp, 0);
+    await waitFor('only the chosen sites', async () => (await registered(context)).length === 2);
+    await popup.getByText('mail.google.com', { exact: true }).waitFor();
+  });
+
+  test('a refused permission leaves the site off', async (t) => {
+    const { context } = await open(t, resolve('dist'), false);
+    const popup = await openPopup(context);
+    await popup.evaluate(() => {
+      Object.defineProperty(chrome.permissions, 'request', { value: () => Promise.resolve(false) });
+    });
+    for (const name of ['Check 127.0.0.1', 'Check all websites']) {
+      const toggle = popup.getByRole('switch', { name });
+      await toggle.click();
+      await waitFor('switch back off', async () => !(await toggle.isChecked()));
+    }
+    assert.equal((await registered(context)).length, 2);
+    assert.equal(await popup.evaluate(async () => Object.keys(await chrome.storage.local.get()).length), 0);
+  });
+
+  test('Google Docs is shown as not available', async (t) => {
+    const { context } = await open(t, resolve('dist'), false);
+    const popup = await openPopup(context, 'https://docs.google.com/document/d/1/edit');
+    await popup.getByText('Not available on this page').waitFor();
+    assert.equal(await popup.getByRole('switch').count(), 2);
   });
 
   test('a fix never lands in another field when focus moves', async (t) => {
@@ -593,14 +688,14 @@ describe('extension', { concurrency: 3 }, () => {
       chrome.runtime.onMessage.addListener((message) => void seen.push(message));
     });
     const seen = (): Promise<unknown[]> => worker.evaluate(() => (globalThis as unknown as { seen: unknown[] }).seen);
-    await worker.evaluate(() => chrome.storage.local.set({ offHosts: ['127.0.0.1'] }));
+    await worker.evaluate(() => chrome.storage.local.set({ sites: [] }));
     await page.click('#area');
     await page.keyboard.type('She dont know.');
     await page.waitForTimeout(1200);
     assert.deepEqual(await seen(), [{ type: 'site', host: '127.0.0.1' }]);
-    await worker.evaluate(() => chrome.storage.local.set({ offHosts: [] }));
+    await worker.evaluate(() => chrome.storage.local.set({ sites: ['127.0.0.1'] }));
     await waitLines(cdp, 1);
-    await worker.evaluate(() => chrome.storage.local.set({ offHosts: ['127.0.0.1'] }));
+    await worker.evaluate(() => chrome.storage.local.set({ sites: [] }));
     await waitLines(cdp, 0);
     const texts = async (): Promise<number> =>
       (await seen()).filter((message) => typeof message === 'object' && message !== null && 'text' in message).length;

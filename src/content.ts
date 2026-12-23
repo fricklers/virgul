@@ -327,53 +327,60 @@ function openCard(hit: Hit): void {
   });
 }
 
-const options = { capture: true, passive: true, signal: stop.signal };
-document.addEventListener('focusin', (event) => adopt(event.composedPath()[0] ?? null), options);
-document.addEventListener(
-  'focusout',
-  (event) => {
-    if (!overlay.owns(event.relatedTarget)) release();
-  },
-  options,
-);
-document.addEventListener(
-  'input',
-  (event) => {
-    if (field) {
-      if (isTextControl(field)) changed();
-      return;
-    }
-    const next = findField(event.composedPath()[0] ?? null);
-    if (next && isActive(next)) adopt(next);
-  },
-  options,
-);
-document.addEventListener('click', onClick, options);
-document.addEventListener('mousemove', onMove, options);
-document.addEventListener(
-  'scroll',
-  () => {
-    closeCard();
-    draw();
-  },
-  options,
-);
-window.addEventListener('resize', () => draw(), options);
-document.addEventListener(
-  'keydown',
-  (event) => {
-    if (event.key !== 'Escape' || !overlay.cardOpen) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    closeCard();
-  },
-  { capture: true, signal: stop.signal },
-);
+function listen(): void {
+  const options = { capture: true, passive: true, signal: stop.signal };
+  document.addEventListener('focusin', (event) => adopt(event.composedPath()[0] ?? null), options);
+  document.addEventListener(
+    'focusout',
+    (event) => {
+      if (!overlay.owns(event.relatedTarget)) release();
+    },
+    options,
+  );
+  document.addEventListener(
+    'input',
+    (event) => {
+      if (field) {
+        if (isTextControl(field)) changed();
+        return;
+      }
+      const next = findField(event.composedPath()[0] ?? null);
+      if (next && isActive(next)) adopt(next);
+    },
+    options,
+  );
+  document.addEventListener('click', onClick, options);
+  document.addEventListener('mousemove', onMove, options);
+  document.addEventListener(
+    'scroll',
+    () => {
+      closeCard();
+      draw();
+    },
+    options,
+  );
+  window.addEventListener('resize', () => draw(), options);
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'Escape' || !overlay.cardOpen) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeCard();
+    },
+    { capture: true, signal: stop.signal },
+  );
 
-chrome.runtime.onMessage.addListener((message: Refresh, sender) => {
-  if (sender.id !== chrome.runtime.id || message.type !== 'refresh') return;
-  if (!message.hosts) void check();
-  else if (focused && message.hosts.includes(topHost)) void start(focused);
-});
+  chrome.runtime.onMessage.addListener((message: Refresh, sender) => {
+    if (sender.id !== chrome.runtime.id || message.type !== 'refresh') return;
+    if (!message.restart) void check();
+    else if (focused) void start(focused);
+  });
 
-adopt(document.activeElement);
+  adopt(document.activeElement);
+}
+
+if (!Object.hasOwn(globalThis, 'virgul')) {
+  Object.defineProperty(globalThis, 'virgul', { value: true });
+  listen();
+}

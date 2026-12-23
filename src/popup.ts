@@ -1,4 +1,5 @@
 import { readSettings, updateSettings } from './settings.ts';
+import { ALL_SITES, hasAccess, isOn, originsOf, switchSite, UNSUPPORTED_SITE } from './sites.ts';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
@@ -8,10 +9,16 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 
 const site = element('site', HTMLSpanElement);
 const active = element('active', HTMLInputElement);
+const all = element('all', HTMLInputElement);
 const model = element('model', HTMLInputElement);
 const status = element('status', HTMLParagraphElement);
-const empty = element('empty', HTMLParagraphElement);
-const list = element('words', HTMLUListElement);
+const websites = element('websites', HTMLElement);
+const noSites = element('no-sites', HTMLParagraphElement);
+const siteList = element('sites', HTMLUListElement);
+const noWords = element('no-words', HTMLParagraphElement);
+const wordList = element('words', HTMLUListElement);
+
+let host: string | null = null;
 
 async function run(action: () => Promise<void>): Promise<void> {
   try {
@@ -26,62 +33,83 @@ async function run(action: () => Promise<void>): Promise<void> {
 async function currentHost(): Promise<string | null> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.url || !URL.canParse(tab.url)) return null;
-  const url = new URL(tab.url);
-  return url.protocol === 'http:' || url.protocol === 'https:' ? url.hostname : null;
+  const { protocol, hostname } = new URL(tab.url);
+  return (protocol === 'http:' || protocol === 'https:') && hostname !== UNSUPPORTED_SITE ? hostname : null;
 }
 
-async function showWords(): Promise<void> {
-  const { words } = await readSettings();
-  empty.hidden = words.length > 0;
+function showList(list: HTMLUListElement, empty: HTMLElement, items: string[], drop: (item: string) => void): void {
+  empty.hidden = items.length > 0;
   list.replaceChildren(
-    ...words
+    ...items
       .toSorted((a, b) => a.localeCompare(b))
-      .map((word) => {
+      .map((text) => {
         const item = document.createElement('li');
         const label = document.createElement('span');
-        label.textContent = word;
+        label.textContent = text;
         const remove = document.createElement('button');
         remove.textContent = 'Remove';
-        remove.setAttribute('aria-label', `Remove ${word}`);
-        remove.addEventListener(
-          'click',
-          () =>
-            void run(async () => {
-              await updateSettings(({ words: latest }) => ({ words: latest.filter((other) => other !== word) }));
-              await showWords();
-            }),
-        );
+        remove.setAttribute('aria-label', `Remove ${text}`);
+        remove.addEventListener('click', () => drop(text));
         item.append(label, remove);
         return item;
       }),
   );
 }
 
-void run(async () => {
-  const host = await currentHost();
+async function render(): Promise<void> {
+  const settings = await readSettings();
+  settings.allSites &&= await hasAccess(ALL_SITES);
+  const allowed = await Promise.all(settings.sites.map((name) => hasAccess(originsOf(name))));
+  settings.sites = settings.sites.filter((_, index) => allowed[index]);
   site.textContent = host ? `Check ${host}` : 'Not available on this page';
   active.hidden = host === null;
   active.disabled = host === null;
-  if (host !== null) {
-    active.checked = !(await readSettings()).offHosts.includes(host);
-    model.disabled = !active.checked;
-    active.addEventListener(
-      'change',
-      () =>
-        void run(async () => {
-          const checked = active.checked;
-          model.disabled = !checked;
-          await updateSettings(({ offHosts }) => {
-            const others = offHosts.filter((other) => other !== host);
-            return { offHosts: checked ? others : [...others, host] };
-          });
-        }),
-    );
-  }
-  model.checked = (await readSettings()).model;
-  model.addEventListener('change', () => {
-    const checked = model.checked;
-    void run(() => updateSettings(() => ({ model: checked })));
+  active.checked = host !== null && isOn(settings, host);
+  all.checked = settings.allSites;
+  model.checked = settings.model;
+  model.disabled = host !== null && !active.checked;
+  websites.hidden = settings.allSites;
+  showList(siteList, noSites, settings.sites, (name) =>
+    change(() => updateSettings(({ sites }) => ({ sites: sites.filter((other) => other !== name) }))),
+  );
+  showList(wordList, noWords, settings.words, (word) =>
+    change(() => updateSettings(({ words }) => ({ words: words.filter((other) => other !== word) }))),
+  );
+}
+
+function change(action: () => Promise<void>): void {
+  void run(async () => {
+    try {
+      await action();
+    } finally {
+      await render();
+    }
   });
-  await showWords();
+}
+
+active.addEventListener('change', () => {
+  const name = host;
+  const on = active.checked;
+  const needsAccess = on && !all.checked;
+  if (name === null) return;
+  change(async () => {
+    if (needsAccess && !(await chrome.permissions.request({ origins: originsOf(name) }))) return;
+    await updateSettings((latest) => switchSite(latest, name, on));
+  });
+});
+all.addEventListener('change', () => {
+  const allSites = all.checked;
+  change(async () => {
+    if (allSites && !(await chrome.permissions.request({ origins: ALL_SITES }))) return;
+    await updateSettings(() => ({ allSites }));
+  });
+});
+model.addEventListener('change', () => {
+  const checked = model.checked;
+  change(() => updateSettings(() => ({ model: checked })));
+});
+
+void run(async () => {
+  host = await currentHost();
+  await render();
 });

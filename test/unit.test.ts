@@ -1,3 +1,4 @@
+import { ALL_SITES, DEFAULT_SITES, isOn, originsOf, switchSite } from '../src/sites.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { before, describe, mock, test } from 'node:test';
@@ -274,14 +275,25 @@ test('parseRequest rejects anything malformed', () => {
   assert.deepEqual(parseRequest({ type: 'site', host: 'a', text: 'b' }), { type: 'site', host: 'a' });
 });
 
+test('switchSite edits the list that is in use', () => {
+  const settings = { words: [], sites: ['a.com'], allSites: false, offHosts: ['b.com'], model: true };
+  assert.deepEqual(switchSite(settings, 'c.com', true), { sites: ['a.com', 'c.com'] });
+  assert.deepEqual(switchSite(settings, 'a.com', true), { sites: ['a.com'] });
+  assert.deepEqual(switchSite(settings, 'a.com', false), { sites: [] });
+  const everywhere = { ...settings, allSites: true };
+  assert.deepEqual(switchSite(everywhere, 'c.com', false), { offHosts: ['b.com', 'c.com'] });
+  assert.deepEqual(switchSite(everywhere, 'b.com', true), { offHosts: [] });
+  assert.deepEqual(
+    [isOn(settings, 'a.com'), isOn(settings, 'c.com'), isOn(everywhere, 'c.com'), isOn(everywhere, 'b.com')],
+    [true, false, true, false],
+  );
+});
+
 test('manifest stays locked down', () => {
-  assert.deepEqual(manifest.permissions, ['storage', 'activeTab']);
-  for (const key of [
-    'host_permissions',
-    'optional_permissions',
-    'externally_connectable',
-    'web_accessible_resources',
-  ]) {
+  assert.deepEqual(manifest.permissions, ['storage', 'activeTab', 'scripting']);
+  assert.deepEqual(manifest.host_permissions, DEFAULT_SITES.flatMap(originsOf));
+  assert.deepEqual(manifest.optional_host_permissions, ALL_SITES);
+  for (const key of ['content_scripts', 'optional_permissions', 'externally_connectable', 'web_accessible_resources']) {
     assert.ok(!(key in manifest), key);
   }
   const policy = manifest.content_security_policy.extension_pages;
@@ -302,6 +314,7 @@ test('source has no HTML injection, eval or network calls', async () => {
     'rules',
     'popup',
     'settings',
+    'sites',
   ]) {
     const source = await readFile(`src/${file}.ts`, 'utf8');
     assert.doesNotMatch(

@@ -19,7 +19,7 @@ export type Request =
   | { type: 'deep'; host: string; text: string; near: number }
   | { type: 'add-word'; word: string };
 
-export type Refresh = { type: 'refresh'; hosts: string[] | null };
+export type Refresh = { type: 'refresh'; restart: boolean };
 
 export type CheckResponse =
   { status: 'ok'; issues: Issue[]; pending: Span[] } | { status: 'off' } | { status: 'error' };

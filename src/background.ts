@@ -4,9 +4,12 @@ import { Engine, type Checks } from './engine.ts';
 import { parseRequest } from './messages.ts';
 import { loadModel } from './model.ts';
 import { readSettings, strings, updateSettings, type Settings } from './settings.ts';
+import { ALL_SITES, DEFAULT_SITES, hasAccess, isOn, originsOf, UNSUPPORTED_SITE } from './sites.ts';
 import { MAX_WORDS, type CheckResponse, type Refresh, type Request } from './types.ts';
 
-type Part = 'checker' | 'grammar model';
+type Part = 'checker' | 'grammar model' | 'website list';
+
+const SCRIPT = 'content';
 
 const runner = new ModelRunner(loadModel);
 const deep = new DeepChecker(runner.correct);
@@ -16,6 +19,7 @@ let enginePromise: Promise<Engine> | null = null;
 let modelSwitch = new AbortController();
 let settings: Promise<Settings> | null = null;
 let reloads: Promise<void> = Promise.resolve();
+let syncs: Promise<void> = Promise.resolve();
 
 const locked = chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
@@ -48,8 +52,7 @@ async function currentSettings(): Promise<Settings> {
 
 async function checkSite(host: string): Promise<CheckResponse> {
   try {
-    const { offHosts } = await currentSettings();
-    return offHosts.includes(host) ? { status: 'off' } : { status: 'ok', issues: [], pending: [] };
+    return isOn(await currentSettings(), host) ? { status: 'ok', issues: [], pending: [] } : { status: 'off' };
   } catch (error) {
     settings = null;
     return fail('checker', error);
@@ -58,10 +61,10 @@ async function checkSite(host: string): Promise<CheckResponse> {
 
 async function scan(host: string, text: string): Promise<Checks | null> {
   try {
-    const { offHosts, model } = await currentSettings();
-    if (offHosts.includes(host)) return null;
+    const latest = await currentSettings();
+    if (!isOn(latest, host)) return null;
     enginePromise ??= startEngine();
-    const checks = await (await enginePromise).check(text, model ? deep.lookup : undefined);
+    const checks = await (await enginePromise).check(text, latest.model ? deep.lookup : undefined);
     if (failing.delete('checker')) await showBadge();
     return checks;
   } catch (error) {
@@ -143,16 +146,98 @@ async function reloadDictionary(): Promise<void> {
   }
 }
 
-async function refreshTabs(hosts: string[] | null): Promise<void> {
-  const message: Refresh = { type: 'refresh', hosts };
+async function refreshTabs(restart: boolean): Promise<void> {
+  const message: Refresh = { type: 'refresh', restart };
   const tabs = await chrome.tabs.query({});
   await Promise.allSettled(
     tabs.flatMap((tab) => (tab.id === undefined ? [] : [chrome.tabs.sendMessage(tab.id, message)])),
   );
 }
 
+async function allowedOrigins(): Promise<string[]> {
+  const { sites, allSites } = await readSettings();
+  if (allSites && (await hasAccess(ALL_SITES))) return ALL_SITES;
+  const origins = await Promise.all(
+    sites.map(originsOf).map(async (wanted) => ((await hasAccess(wanted)) ? wanted : [])),
+  );
+  return origins.flat();
+}
+
+async function registerScript(matches: string[]): Promise<void> {
+  const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [SCRIPT] });
+  if (matches.length === 0) {
+    if (registered.length > 0) await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT] });
+    return;
+  }
+  const script = {
+    id: SCRIPT,
+    matches,
+    excludeMatches: [`https://${UNSUPPORTED_SITE}/*`],
+    js: ['content.js'],
+    allFrames: true,
+    runAt: 'document_idle' as const,
+  };
+  if (registered.length > 0) await chrome.scripting.updateContentScripts([script]);
+  else await chrome.scripting.registerContentScripts([script]);
+}
+
+async function addToOpenTabs(matches: string[]): Promise<void> {
+  if (matches.length === 0) return;
+  const tabs = await chrome.tabs.query({ url: matches, discarded: false });
+  await Promise.allSettled(
+    tabs.flatMap(({ id, url }) =>
+      id === undefined || !url || new URL(url).hostname === UNSUPPORTED_SITE
+        ? []
+        : [chrome.scripting.executeScript({ target: { tabId: id, allFrames: true }, files: ['content.js'] })],
+    ),
+  );
+}
+
+function syncSites(openTabs: boolean): Promise<void> {
+  syncs = syncs.then(async () => {
+    try {
+      const matches = await allowedOrigins();
+      await registerScript(matches);
+      if (openTabs) await addToOpenTabs(matches);
+      if (failing.delete('website list')) await showBadge();
+    } catch (error) {
+      await fail('website list', error);
+    }
+  });
+  return syncs;
+}
+
+async function dropAccess(hosts: string[]): Promise<void> {
+  const origins = hosts.filter((host) => !DEFAULT_SITES.includes(host)).flatMap(originsOf);
+  if (origins.length === 0) return;
+  try {
+    await chrome.permissions.remove({ origins });
+  } catch (error) {
+    console.error('virgül could not give up access to a site', error);
+  }
+}
+
+async function onAccessAdded({ origins = [] }: chrome.permissions.Permissions): Promise<void> {
+  if (origins.length === 0) return;
+  const everywhere = ALL_SITES.every((origin) => origins.includes(origin));
+  const hosts = origins.flatMap((origin) => (URL.canParse(origin) ? [new URL(origin).hostname] : []));
+  await updateSettings(({ sites }) =>
+    everywhere
+      ? { allSites: true }
+      : { sites: [...new Set([...sites, ...hosts.filter((host) => !host.includes('*'))])] },
+  );
+  await syncSites(true);
+}
+
+async function onAccessRemoved(): Promise<void> {
+  if (!(await hasAccess(ALL_SITES))) await updateSettings(() => ({ allSites: false }));
+  await syncSites(false);
+}
+
 async function onSettingsChanged({
   words,
+  sites,
+  allSites,
   offHosts,
   model,
 }: Record<string, chrome.storage.StorageChange>): Promise<void> {
@@ -165,17 +250,20 @@ async function onSettingsChanged({
       modelSwitch = new AbortController();
       await runner.close();
     }
-    await refreshTabs(null);
+    await refreshTabs(false);
   }
   if (words) {
     reloads = reloads.then(reloadDictionary);
     await reloads;
-    await refreshTabs(null);
+    await refreshTabs(false);
   }
-  if (offHosts) {
-    const before = strings(offHosts.oldValue);
-    const after = strings(offHosts.newValue);
-    await refreshTabs([...before, ...after].filter((host) => before.includes(host) !== after.includes(host)));
+  if (sites || allSites || offHosts) {
+    await syncSites(true);
+    await refreshTabs(true);
+  }
+  if (sites) {
+    const after = strings(sites.newValue);
+    await dropAccess(strings(sites.oldValue).filter((host) => !after.includes(host)));
   }
 }
 
@@ -188,3 +276,6 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
 });
 
 chrome.storage.onChanged.addListener((changes) => void onSettingsChanged(changes));
+chrome.runtime.onInstalled.addListener(() => void syncSites(false));
+chrome.permissions.onAdded.addListener((added) => void onAccessAdded(added));
+chrome.permissions.onRemoved.addListener(() => void onAccessRemoved());
