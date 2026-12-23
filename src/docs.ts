@@ -6,7 +6,7 @@ import type { Span } from './types.ts';
 export type DocsEvents = {
   focus: (field: HTMLElement) => void;
   blur: () => void;
-  change: (field: HTMLElement) => void;
+  change: () => void;
   key: (event: KeyboardEvent) => void;
 };
 
@@ -32,6 +32,7 @@ class DocsCanvas implements Canvas {
   private field: HTMLElement | null = null;
   private frameDocument: Document | null = null;
   private focused = false;
+  private opened = false;
   private reading = false;
   private again = false;
   private lastId = 0;
@@ -62,6 +63,21 @@ class DocsCanvas implements Canvas {
   usable(): boolean {
     const mode = document.querySelector(MODE);
     return mode !== null && !/\bview/.test(mode.className) && this.field?.isConnected === true;
+  }
+
+  open(): void {
+    this.opened = true;
+    void this.read();
+  }
+
+  close(): void {
+    this.opened = false;
+    this.raw = '';
+    this.state = '';
+    this.window = { start: 0, end: 0 };
+    this.breaks = [];
+    this.current = EMPTY;
+    this.runs = null;
   }
 
   snapshot(): Snapshot {
@@ -127,9 +143,11 @@ class DocsCanvas implements Canvas {
     const frame = document.activeElement;
     const active = frame instanceof HTMLIFrameElement && frame.matches(DOCS_FRAME);
     if (active) this.attach(frame);
-    const focused = active && this.usable();
-    if (focused) void this.read();
-    else if (this.focused) {
+    if (active && this.field && this.usable()) {
+      this.focused = true;
+      this.events.focus(this.field);
+      void this.read();
+    } else if (this.focused) {
       this.focused = false;
       this.events.blur();
     }
@@ -153,6 +171,7 @@ class DocsCanvas implements Canvas {
   }
 
   private async read(): Promise<void> {
+    if (!this.opened) return;
     if (this.reading) {
       this.again = true;
       return;
@@ -162,14 +181,14 @@ class DocsCanvas implements Canvas {
       do {
         this.again = false;
         this.accept(await this.ask({ type: 'read', fresh: this.raw === '' }));
-      } while (this.again);
+      } while (this.again && this.opened);
     } finally {
       this.reading = false;
     }
   }
 
   private accept(response: PageResponse): void {
-    if (response.type !== 'text') return;
+    if (response.type !== 'text' || !this.opened) return;
     const raw = response.text ?? this.raw;
     const window = pickWindow(raw, response.caret, this.window);
     const state = JSON.stringify([window, response.objects, response.links]);
@@ -194,10 +213,7 @@ class DocsCanvas implements Canvas {
         caret: Math.min(text.length, fromRaw(breaks, Math.max(0, response.caret - window.start))),
       };
     }
-    if (!this.focused && this.field && document.activeElement?.matches(DOCS_FRAME) && this.usable()) {
-      this.focused = true;
-      this.events.focus(this.field);
-    } else if (this.focused && this.field) this.events.change(this.field);
+    this.events.change();
   }
 
   private toLocked(text: string, links: Span[]): Span[] {

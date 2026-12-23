@@ -675,6 +675,26 @@ describe('extension', { concurrency: 3 }, () => {
     await waitLines(cdp, 0);
   });
 
+  test('Google Docs: an open document is not read while Docs is switched off', async (t) => {
+    const { context, page, cdp } = await openDocs(t);
+    const reads = (): Promise<number> =>
+      page.evaluate(() => (window as unknown as { fake: { reads: number } }).fake.reads);
+    const setSites = (sites: string[]): Promise<void> | undefined =>
+      context.serviceWorkers()[0]?.evaluate((next) => chrome.storage.local.set({ sites: next }), sites);
+    await page.keyboard.type('She dont know.');
+    await waitLines(cdp, 1);
+    await setSites([]);
+    await waitLines(cdp, 0);
+    await page.waitForTimeout(300);
+    const before = await reads();
+    await page.keyboard.type(' He dont care.');
+    await page.mouse.click(300, 300);
+    await page.waitForTimeout(1500);
+    assert.equal(await reads(), before);
+    await setSites(['docs.google.com']);
+    await waitLines(cdp, 2);
+  });
+
   test('Google Docs: nothing is loaded when it is switched off, and Sheets is not available', async (t) => {
     const { context, page } = await openDocs(t, false);
     await page.waitForTimeout(500);

@@ -173,8 +173,8 @@ function changed(): void {
   if (!target) return;
   const next = snapshot(target);
   if (next.text !== current.text) {
-    near = editPosition(current.text, next.text);
-    caret = near + Math.max(0, next.text.length - current.text.length);
+    near = next.caret ?? editPosition(current.text, next.text);
+    caret = next.caret ?? near + Math.max(0, next.text.length - current.text.length);
     issues = shiftIssues(issues, current.text, next.text);
     closeCard();
     clearTimeout(timer);
@@ -196,6 +196,7 @@ function changed(): void {
 }
 
 function halt(): void {
+  if (field) canvasOf(field)?.close();
   clearTimeout(timer);
   clearTimeout(wordTimer);
   wordTimer = undefined;
@@ -248,9 +249,8 @@ async function start(target: Field): Promise<void> {
   if (status === 'error' || !eligible) focused = null;
   if (status !== 'ok' || !eligible) return;
   field = target;
+  canvasOf(target)?.open();
   current = snapshot(target);
-  near = current.caret ?? 0;
-  caret = near;
   resizer.observe(target);
   if (!canvasOf(target)) {
     observer.observe(
@@ -389,10 +389,7 @@ function listen(): void {
         blur: () => {
           if (field && canvasOf(field)) release();
         },
-        change: (editor) => {
-          adopt(editor);
-          changed();
-        },
+        change: changed,
         key: onKey,
       },
       stop.signal,

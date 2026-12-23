@@ -29,7 +29,7 @@
 <script>
   const SVG = 'http://www.w3.org/2000/svg';
   const FONT = '400 16px Arial';
-  const fake = { text: '\u0003\n', start: 1, end: 1, links: [], ignorePaste: false, setSelections: 0 };
+  const fake = { text: '\u0003\n', start: 1, end: 1, links: [], ignorePaste: false, setSelections: 0, reads: 0 };
   const tile = document.querySelector('.kix-canvas-tile-content');
   const frame = document.querySelector('iframe');
   const pen = document.createElement('canvas').getContext('2d');
@@ -70,6 +70,7 @@
   }
   if (window._docs_annotate_canvas_by_ext) {
     window._docs_annotate_getAnnotatedText = async () => {
+      fake.reads += 1;
       const { text, start, end, links } = fake;
       return {
         getText: () => text,

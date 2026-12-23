@@ -3,21 +3,34 @@ import type { Span } from './types.ts';
 export type Readable = { text: string; breaks: number[] };
 export type Group = string[];
 
-const WINDOW = 40_000;
+const WINDOW = 30_000;
 const MARGIN = 5_000;
 const OBJECT = '\ufffc';
 const FILLER = /[\s\p{Co}\p{Cc}\ufffc]/u;
 const MARKER = /^(?:[^\p{L}\p{N}]+|\(?(?:\p{N}+|\p{L}|[ivxlcdm]+)(?:[.)]\p{N}*)*)$/iu;
 
+function cutBefore(raw: string, limit: number): number {
+  if (limit <= 0 || limit >= raw.length) return Math.min(Math.max(limit, 0), raw.length);
+  const from = Math.max(0, limit - MARGIN);
+  const tail = raw.slice(from, limit);
+  for (const end of [/\n|[.!?]["'”’)\]]*\s/g, /\s/g]) {
+    const last = [...tail.matchAll(end)].at(-1);
+    if (last) return from + last.index + last[0].length;
+  }
+  return limit;
+}
+
 export function pickWindow(raw: string, caret: number, previous: Span): Span {
+  const endFrom = (start: number): number =>
+    raw.length - start <= WINDOW + MARGIN ? raw.length : cutBefore(raw, start + WINDOW);
   if (raw.length <= WINDOW) return { start: 0, end: raw.length };
   const { start } = previous;
-  const kept = Math.min(raw.length, start + WINDOW);
-  const near = (start === 0 || caret >= start + MARGIN) && (kept === raw.length || caret <= kept - MARGIN);
-  if (near && previous.end > start) return { start, end: kept };
-  const from = Math.max(0, Math.min(caret - WINDOW / 2, raw.length - WINDOW));
-  const paragraph = from === 0 ? 0 : raw.lastIndexOf('\n', from) + 1;
-  return { start: paragraph, end: Math.min(raw.length, paragraph + WINDOW) };
+  const end = endFrom(start);
+  const clean = start === 0 || /\s/.test(raw[start - 1] ?? '');
+  const inside = (start === 0 || caret >= start + MARGIN) && (end === raw.length || caret <= start + WINDOW - MARGIN);
+  if (previous.end > start && start < raw.length && clean && inside) return { start, end };
+  const from = cutBefore(raw, Math.min(caret - WINDOW / 2, raw.length - WINDOW));
+  return { start: from, end: endFrom(from) };
 }
 
 export function toReadable(raw: string, objects: Span[]): Readable {

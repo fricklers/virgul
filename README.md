@@ -45,7 +45,7 @@ Google Docs draws its text as an image, so virgül cannot read it like a normal 
 - `src/docs.ts` runs in the extension's own isolated world and talks to it over a private channel that is set up before any script of the page runs.
 - `src/docs-text.ts` matches the boxes to the text, so underlines land under the right words.
 
-A fix is only applied if the document still has the exact text that was checked, and it is never tried twice. View-only documents, links, code fonts, text that someone suggested deleting, and anything across an image or a chip are left alone. In a document longer than 40,000 characters, the part around your cursor is checked. Google can change or remove this feature at any time. If underlines stop appearing in Docs, that is the first thing to check.
+A fix is only applied if the document still has the exact text that was checked, and it is never tried twice. View-only documents, links, code fonts, text that someone suggested deleting, and anything across an image or a chip are left alone. In a document longer than 30,000 characters, the part around your cursor is checked. Google can change or remove this feature at any time. If underlines stop appearing in Docs, that is the first thing to check.
 
 ## Grammar model
 

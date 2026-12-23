@@ -363,11 +363,35 @@ test('Docs lines are matched to the text, also when they repeat', () => {
 test('long Docs are checked around the caret and the window only moves near its edge', () => {
   const raw = 'A line of text here.\n'.repeat(10_000);
   const first = pickWindow(raw, 100_000, { start: 0, end: 0 });
-  assert.ok(first.start < 100_000 && first.end > 100_000 && first.end - first.start <= 40_000);
+  assert.ok(first.start < 100_000 && first.end > 100_000 && first.end - first.start <= 35_000);
   assert.equal(raw[first.start - 1], '\n');
   assert.deepEqual(pickWindow(raw, 103_000, first), first);
   assert.notDeepEqual(pickWindow(raw, first.end - 100, first), first);
   assert.deepEqual(pickWindow('short', 2, first), { start: 0, end: 5 });
+});
+
+test('the caret is always inside the checked part, which never cuts a word', () => {
+  const texts = {
+    paragraph: 'word '.repeat(12_000),
+    sentences: 'A line of text here. '.repeat(3_000),
+    lines: 'A line of text here.\n'.repeat(3_000),
+    unbroken: 'x'.repeat(60_000),
+  };
+  for (const [name, raw] of Object.entries(texts)) {
+    let window = { start: 0, end: 0 };
+    for (const caret of [55_000, raw.length, 0, 29_999, 30_001, 31_000, 45_000, 20_000]) {
+      window = pickWindow(raw, caret, window);
+      assert.ok(window.start <= caret && caret <= window.end, `${name} ${caret} ${JSON.stringify(window)}`);
+      assert.ok(window.end - window.start <= 35_000, name);
+      if (name === 'unbroken') continue;
+      assert.ok(window.start === 0 || /\s/.test(raw[window.start - 1] ?? ''), name);
+      assert.ok(window.end === raw.length || /\s/.test(raw[window.end - 1] ?? ''), name);
+    }
+  }
+  const raw = texts.paragraph;
+  const window = pickWindow(raw, 40_000, { start: 0, end: 0 });
+  const shifted = `ab${raw}`;
+  assert.match(shifted[pickWindow(shifted, 40_002, window).start - 1] ?? '', /\s/);
 });
 
 test('only the Docs editor gets the Docs scripts', () => {
