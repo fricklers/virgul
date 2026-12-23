@@ -71,12 +71,18 @@ async function checkSite(hosts: string[]): Promise<CheckResponse> {
   }
 }
 
+function isStrict({ strictSites }: Settings, [page = '']: string[]): boolean {
+  return strictSites.includes(page);
+}
+
 async function scan(hosts: string[], text: string): Promise<Checks | null> {
   try {
     const latest = await currentSettings();
     if (!areOn(latest, hosts)) return null;
     enginePromise ??= startEngine();
-    const checks = await (await enginePromise).check(text, latest.model ? deep.lookup : undefined);
+    const checks = await (
+      await enginePromise
+    ).check(text, isStrict(latest, hosts), latest.model ? deep.lookup : undefined);
     if (failing.delete('checker')) await showBadge();
     return checks;
   } catch (error) {
@@ -267,6 +273,7 @@ async function onSettingsChanged({
   sites,
   allSites,
   offHosts,
+  strictSites,
   model,
   english,
 }: Record<string, chrome.storage.StorageChange>): Promise<void> {
@@ -290,6 +297,7 @@ async function onSettingsChanged({
     enginePromise = null;
     await refreshTabs(false);
   }
+  if (strictSites) await refreshTabs(false);
   if (sites || allSites || offHosts) {
     await syncSites(true);
     await refreshTabs(true);

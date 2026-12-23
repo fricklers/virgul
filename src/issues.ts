@@ -1,5 +1,6 @@
 import type { ModelEdit } from './gector.ts';
 import { checkRules } from './rules.ts';
+import { isStrictChange } from './strict.ts';
 import type { Chunk } from './text.ts';
 import type { Issue } from './types.ts';
 
@@ -10,7 +11,7 @@ export function fixLabel(original: string, replacement: string): string {
 }
 
 export function ruleIssues(text: string): Issue[] {
-  return checkRules(text).map(({ start, end, message, fixes }) => {
+  return checkRules(text).map(({ start, end, message, strict, fixes }) => {
     const original = text.slice(start, end);
     return {
       start,
@@ -18,6 +19,7 @@ export function ruleIssues(text: string): Issue[] {
       text: original,
       message,
       spelling: false,
+      strict: strict || isStrictChange(original, fixes[0]),
       fixes: fixes.map((value) => ({ label: fixLabel(original, value), text: value })),
     };
   });
@@ -32,7 +34,10 @@ export function modelIssues(sentence: Chunk, edits: ModelEdit[], misspelled: Iss
     if (typo && !/['’]/.test(text)) return [];
     const label = fixLabel(original, text);
     const message = text === '' ? 'This word looks unnecessary here.' : `Did you mean "${label}"?`;
-    return [{ start: from, end: to, text: original, message, spelling: false, model: true, fixes: [{ label, text }] }];
+    const strict = isStrictChange(original, text);
+    return [
+      { start: from, end: to, text: original, message, spelling: false, model: true, strict, fixes: [{ label, text }] },
+    ];
   });
 }
 

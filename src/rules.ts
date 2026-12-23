@@ -182,15 +182,25 @@ type Rule = {
   fix: Fixer;
   bad: [wrong: string, right: string][];
   ok: string[];
+  strict: boolean;
 };
 
-const rule = (id: string, message: string, source: string, fix: Fixer, bad: Rule['bad'], ok: string[]): Rule => ({
+const rule = (
+  id: string,
+  message: string,
+  source: string,
+  fix: Fixer,
+  bad: Rule['bad'],
+  ok: string[],
+  strict = false,
+): Rule => ({
   id,
   message,
   pattern: new RegExp(source.replaceAll('\\s+', '\\s{1,3}'), 'dgimu'),
   fix,
   bad,
   ok,
+  strict,
 });
 
 export const RULES: Rule[] = [
@@ -513,6 +523,7 @@ export const RULES: Rule[] = [
     () => ['fewer'],
     [['There are less bugs now.', 'There are fewer bugs now.']],
     ['There is less noise now.', 'It is less problematic.'],
+    true,
   ),
   rule(
     'double-comparative',
@@ -753,6 +764,7 @@ export const RULES: Rule[] = [
       ['How you do this in Figma?', 'How do you do this in Figma?'],
     ],
     ['What you see is what you get?', 'How it works', 'How do you do this?'],
+    true,
   ),
   rule(
     'profession-article',
@@ -929,6 +941,7 @@ export const RULES: Rule[] = [
     () => ['me'],
     [['Between you and I, it is bad.', 'Between you and me, it is bad.']],
     ['You and I agree.', 'Between you and me.'],
+    true,
   ),
   rule(
     'me-and-subject',
@@ -940,6 +953,7 @@ export const RULES: Rule[] = [
       ['Me and my brother are here.', 'My brother and I are here.'],
     ],
     ['He and I went home.', 'It was me and him.'],
+    true,
   ),
   rule(
     'interesting-interested',
@@ -1094,6 +1108,7 @@ export const RULES: Rule[] = [
       ['I know where is it.', 'I know where it is.'],
     ],
     ['He asked, "What do I want?"', 'I know where it is.', 'You know what is it?'],
+    true,
   ),
 ];
 
@@ -1102,9 +1117,9 @@ const NO_GROUPS: Groups = { x: '', a: '', b: '', d: '', n: '', o: '', s: '', t: 
 const capitalize = (value: string): string => value.replace(/\p{L}/u, (letter) => letter.toUpperCase());
 const startsUpper = (value: string): boolean => /^\s*\p{Lu}/u.test(value) && !/^\s*I\b/.test(value);
 
-export type RuleEdit = { id: string; message: string; start: number; end: number; fixes: string[] };
+export type RuleEdit = { id: string; message: string; strict: boolean; start: number; end: number; fixes: string[] };
 
-function toEdit({ id, message, fix }: Rule, match: RegExpExecArray, text: string): RuleEdit | null {
+function toEdit({ id, message, strict, fix }: Rule, match: RegExpExecArray, text: string): RuleEdit | null {
   const range = match.indices?.groups?.x ?? match.indices?.groups?.y;
   if (!range) return null;
   const [start, matchEnd] = range;
@@ -1121,7 +1136,7 @@ function toEdit({ id, message, fix }: Rule, match: RegExpExecArray, text: string
     fixes = fixes.map((value) => (dropsCapital ? capitalize(value + next.trimStart()) : value + next));
   }
   fixes = fixes.filter((value) => value !== text.slice(start, end));
-  return fixes.length > 0 ? { id, message, start, end, fixes } : null;
+  return fixes.length > 0 ? { id, message, strict, start, end, fixes } : null;
 }
 
 export function checkRules(input: string): RuleEdit[] {

@@ -1,6 +1,6 @@
 import { isEnglish } from './locale.ts';
 import { readSettings, updateSettings } from './settings.ts';
-import { ALL_SITES, hasAccess, isOn, originsOf, switchSite, isDocsEditor, isSupported } from './sites.ts';
+import { ALL_SITES, hasAccess, isOn, originsOf, switchSite, switchStrict, isDocsEditor, isSupported } from './sites.ts';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
@@ -10,6 +10,8 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 
 const site = element('site', HTMLSpanElement);
 const active = element('active', HTMLInputElement);
+const writingRow = element('writing-row', HTMLLabelElement);
+const writing = element('writing', HTMLSelectElement);
 const all = element('all', HTMLInputElement);
 const model = element('model', HTMLInputElement);
 const english = element('english', HTMLSelectElement);
@@ -70,6 +72,9 @@ async function render(): Promise<void> {
   active.hidden = host === null;
   active.disabled = host === null;
   active.checked = host !== null && isOn(settings, host);
+  writingRow.hidden = host === null;
+  writing.disabled = !active.checked;
+  writing.value = host !== null && settings.strictSites.includes(host) ? 'strict' : 'casual';
   all.checked = settings.allSites;
   model.checked = settings.model;
   model.disabled = host !== null && !active.checked;
@@ -104,6 +109,11 @@ active.addEventListener('change', () => {
     status.textContent = 'Reload this document to start checking it.';
     status.hidden = !(on && needsReload);
   });
+});
+writing.addEventListener('change', () => {
+  const name = host;
+  const strict = writing.value === 'strict';
+  if (name !== null) change(() => updateSettings((latest) => switchStrict(latest, name, strict)));
 });
 all.addEventListener('change', () => {
   const allSites = all.checked;

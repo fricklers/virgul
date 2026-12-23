@@ -19,9 +19,11 @@ Point at or click underlined text to see fixes. Red is spelling, blue is everyth
 
 <img src="docs/screenshots/spelling.png" width="640" alt="A card under &quot;replacment&quot; with three spelling suggestions, Add to dictionary and Ignore.">
 
-<img src="docs/screenshots/popup.png" width="292" alt="The toolbar popup with switches for the site, all websites and the deeper grammar check, the kind of English, then the list of websites and the dictionary.">
+<img src="docs/screenshots/popup.png" width="292" alt="The toolbar popup with a switch for the site, how strict to be there, switches for all websites and the deeper grammar check, the kind of English, then the list of websites and the dictionary.">
 
 virgül only runs on the websites you choose. Gmail, Google Docs and Notion (`app.notion.com`) are on from the start, and you can remove them. To add a site, open it and switch on "Check ..." in the popup. Chrome asks once for access to that site, and open tabs work right away, except a Google Doc, which needs a reload. "Check all websites" is off by default. While it is on, switching a site off makes it an exception. A form embedded from another site is only checked if that site is switched on too.
+
+"Writing here" in the popup sets how strict virgül is on the site you are on. **Casual** leaves chat language alone: "gonna", "tbh", "dont", a lowercase "i", "less people", "Me and Tom went" and questions like "How it works?". It still flags typos, wrong words and broken agreement. **Strict** flags those too, along with style points such as a missing Oxford comma. Google Docs and Notion start as Strict (`STRICT_SITES` in `src/sites.ts`), every other site as Casual, and virgül remembers what you choose. What only Strict flags is decided in `src/strict.ts`, and by the last argument of a rule in `src/rules.ts`.
 
 "English" in the popup switches between American, British, Australian, Canadian and Indian spelling. Until you choose one, virgül uses the first of these in your browser's language list, or American if there is none. A few everyday regional words that Harper does not know, such as "toonie" and "paneer", are listed in `src/english.ts`.
 
@@ -61,7 +63,7 @@ The model is an 8-bit copy of [Proofbird gector-bert-en](https://huggingface.co/
 - All code ships in the package. The bundled libraries contain a few calls that could load more code at runtime. virgül does not use them, and `build.ts` replaces them with an error. The build stops if a library update changes them or adds another.
 - Permissions are `storage`, `activeTab` and `scripting`, plus access to Gmail, Google Docs and Notion. Access to any other site is optional and asked for when you switch it on. Removing a site gives its access back.
 - Nothing is loaded into a page whose site is not switched on. A frame from another site inside a chosen page can get the script while Chrome still allows all sites, but no text is read there unless that site is switched on too. Chrome keeps the access from "Check all websites" after you switch it off, because giving it back would also take away the access to your chosen sites. virgül does not use it, and you can take it away under "Site access" on the extension's details page.
-- Only dictionary words, the website lists, the switches and the kind of English are stored. Text is held in memory.
+- Only dictionary words, the website lists, which sites are strict, the switches and the kind of English are stored. Text is held in memory.
 - When you switch a site off, tabs that are already open stop reading text at once. Until they are reloaded, focusing a field only asks the worker whether the site is on.
 - The interface lives in a closed shadow root, renders text only, and ignores clicks forged by the page.
 - Dependencies are pinned in `bun.lock`, and `trustedDependencies` is empty so no package can run install scripts.

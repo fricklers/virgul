@@ -96,6 +96,7 @@ async function open(t: TestContext, extension = resolve('dist'), on = true): Pro
   });
   if (context.serviceWorkers().length === 0) await context.waitForEvent('serviceworker');
   await approve(context, ['http://127.0.0.1/*', 'https://127.0.0.1/*']);
+  await context.serviceWorkers()[0]?.evaluate(() => chrome.storage.local.set({ strictSites: ['127.0.0.1'] }));
   if (on) await switchOn(context);
   const page = await context.newPage();
   await page.goto(origin);
@@ -220,6 +221,12 @@ describe('extension', { concurrency: 3 }, () => {
     await waitLines(cdp, 1);
     await page.waitForTimeout(1500);
     assert.equal((await lines(cdp)).length, 1);
+    const modes = await openPopup(context);
+    await modes.getByRole('combobox', { name: 'Writing here' }).selectOption('Casual');
+    await page.bringToFront();
+    await waitLines(cdp, 0);
+    await modes.getByRole('combobox', { name: 'Writing here' }).selectOption('Strict');
+    await waitLines(cdp, 1);
     assert.deepEqual(session.outside, []);
   });
 

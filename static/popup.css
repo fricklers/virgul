@@ -48,6 +48,9 @@ label {
   border-radius: 8px;
   cursor: pointer;
 }
+label[hidden] {
+  display: none;
+}
 label:hover {
   background: var(--hover);
 }

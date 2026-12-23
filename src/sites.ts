@@ -1,6 +1,7 @@
 import type { Settings } from './settings.ts';
 
 export const DEFAULT_SITES = ['mail.google.com', 'docs.google.com', 'app.notion.com'];
+export const STRICT_SITES = ['docs.google.com', 'app.notion.com'];
 export const ALL_SITES = ['http://*/*', 'https://*/*'];
 export const DOCS_HOST = 'docs.google.com';
 export const DOCS_PAGES = [`https://${DOCS_HOST}/document/*`, `https://${DOCS_HOST}/a/*/document/*`];
@@ -41,6 +42,11 @@ export function switchSite({ sites, allSites, offHosts }: Settings, host: string
   const others = list.filter((other) => other !== host);
   const next = on === allSites ? others : [...others, host];
   return allSites ? { offHosts: next } : { sites: next };
+}
+
+export function switchStrict({ strictSites }: Settings, host: string, strict: boolean): Partial<Settings> {
+  const others = strictSites.filter((other) => other !== host);
+  return { strictSites: strict ? [...others, host] : others };
 }
 
 export function hasAccess(origins: string[]): Promise<boolean> {
