@@ -8,11 +8,13 @@ export function strings(value: unknown): string[] {
 
 export async function readSettings(): Promise<Settings> {
   const stored = await chrome.storage.local.get(['words', 'sites', 'allSites', 'offHosts', 'model']);
+  const offHosts = strings(stored.offHosts);
   return {
     words: strings(stored.words),
-    sites: stored.sites === undefined ? DEFAULT_SITES : strings(stored.sites),
+    sites:
+      stored.sites === undefined ? DEFAULT_SITES.filter((site) => !offHosts.includes(site)) : strings(stored.sites),
     allSites: stored.allSites === true,
-    offHosts: strings(stored.offHosts),
+    offHosts,
     model: stored.model !== false,
   };
 }

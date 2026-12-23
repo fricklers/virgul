@@ -4,7 +4,7 @@ import { Engine, type Checks } from './engine.ts';
 import { parseRequest } from './messages.ts';
 import { loadModel } from './model.ts';
 import { readSettings, strings, updateSettings, type Settings } from './settings.ts';
-import { ALL_SITES, DEFAULT_SITES, hasAccess, isOn, originsOf, UNSUPPORTED_SITE } from './sites.ts';
+import { ALL_SITES, areOn, DEFAULT_SITES, frameHost, hasAccess, originsOf, UNSUPPORTED_SITE } from './sites.ts';
 import { MAX_WORDS, type CheckResponse, type Refresh, type Request } from './types.ts';
 
 type Part = 'checker' | 'grammar model' | 'website list';
@@ -50,19 +50,19 @@ async function currentSettings(): Promise<Settings> {
   return settings;
 }
 
-async function checkSite(host: string): Promise<CheckResponse> {
+async function checkSite(hosts: string[]): Promise<CheckResponse> {
   try {
-    return isOn(await currentSettings(), host) ? { status: 'ok', issues: [], pending: [] } : { status: 'off' };
+    return areOn(await currentSettings(), hosts) ? { status: 'ok', issues: [], pending: [] } : { status: 'off' };
   } catch (error) {
     settings = null;
     return fail('checker', error);
   }
 }
 
-async function scan(host: string, text: string): Promise<Checks | null> {
+async function scan(hosts: string[], text: string): Promise<Checks | null> {
   try {
     const latest = await currentSettings();
-    if (!isOn(latest, host)) return null;
+    if (!areOn(latest, hosts)) return null;
     enginePromise ??= startEngine();
     const checks = await (await enginePromise).check(text, latest.model ? deep.lookup : undefined);
     if (failing.delete('checker')) await showBadge();
@@ -74,8 +74,8 @@ async function scan(host: string, text: string): Promise<Checks | null> {
   }
 }
 
-async function prepare(host: string): Promise<CheckResponse> {
-  const checked = await check(host, '');
+async function prepare(hosts: string[]): Promise<CheckResponse> {
+  const checked = await check(hosts, '');
   if (checked.status !== 'ok') return checked;
   try {
     if ((await currentSettings()).model) await runner.prepare();
@@ -85,9 +85,9 @@ async function prepare(host: string): Promise<CheckResponse> {
   }
 }
 
-async function check(host: string, text: string): Promise<CheckResponse> {
+async function check(hosts: string[], text: string): Promise<CheckResponse> {
   try {
-    const checks = await scan(host, text);
+    const checks = await scan(hosts, text);
     if (!checks) return { status: 'off' };
     return {
       status: 'ok',
@@ -99,9 +99,9 @@ async function check(host: string, text: string): Promise<CheckResponse> {
   }
 }
 
-async function checkDeep(host: string, text: string, near: number): Promise<CheckResponse> {
+async function checkDeep(hosts: string[], text: string, near: number): Promise<CheckResponse> {
   const { signal } = modelSwitch;
-  const unchecked = await scan(host, text).then(
+  const unchecked = await scan(hosts, text).then(
     (checks) => checks?.unchecked ?? [],
     () => [],
   );
@@ -111,7 +111,7 @@ async function checkDeep(host: string, text: string, near: number): Promise<Chec
   } catch (error) {
     return fail('grammar model', error);
   }
-  return check(host, text);
+  return check(hosts, text);
 }
 
 function addWord(word: string): Promise<void> {
@@ -122,11 +122,15 @@ function addWord(word: string): Promise<void> {
   });
 }
 
-async function handle(request: Request): Promise<CheckResponse> {
-  if (request.type === 'site') return checkSite(request.host);
-  if (request.type === 'prepare') return prepare(request.host);
-  if (request.type === 'check') return check(request.host, request.text);
-  if (request.type === 'deep') return checkDeep(request.host, request.text, request.near);
+function handleText(request: Exclude<Request, { type: 'add-word' }>, hosts: string[]): Promise<CheckResponse> {
+  if (request.type === 'site') return checkSite(hosts);
+  if (request.type === 'prepare') return prepare(hosts);
+  if (request.type === 'check') return check(hosts, request.text);
+  return checkDeep(hosts, request.text, request.near);
+}
+
+async function handle(request: Request, frame: string): Promise<CheckResponse> {
+  if (request.type !== 'add-word') return handleText(request, [request.host, frame]);
   try {
     await addWord(request.word);
     return { status: 'ok', issues: [], pending: [] };
@@ -271,7 +275,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return false;
   const request = parseRequest(message);
   if (!request) return false;
-  void handle(request).then(respond);
+  void handle(request, frameHost(sender)).then(respond);
   return true;
 });
 

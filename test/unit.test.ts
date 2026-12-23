@@ -1,4 +1,5 @@
-import { ALL_SITES, DEFAULT_SITES, isOn, originsOf, switchSite } from '../src/sites.ts';
+import { readSettings } from '../src/settings.ts';
+import { ALL_SITES, areOn, DEFAULT_SITES, frameHost, isOn, originsOf, switchSite } from '../src/sites.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { before, describe, mock, test } from 'node:test';
@@ -287,6 +288,38 @@ test('switchSite edits the list that is in use', () => {
     [isOn(settings, 'a.com'), isOn(settings, 'c.com'), isOn(everywhere, 'c.com'), isOn(everywhere, 'b.com')],
     [true, false, true, false],
   );
+});
+
+test('an embedded frame needs its own site switched on', () => {
+  const settings = { words: [], sites: ['a.com', 'b.com'], allSites: false, offHosts: ['b.com'], model: true };
+  const everywhere = { ...settings, allSites: true };
+  assert.equal(areOn(settings, ['a.com', 'b.com']), true);
+  assert.equal(areOn(settings, ['a.com', 'c.com']), false);
+  assert.equal(areOn(settings, ['a.com', '']), false);
+  assert.equal(areOn(everywhere, ['a.com', 'c.com']), true);
+  assert.equal(areOn(everywhere, ['a.com', 'b.com']), false);
+  assert.equal(frameHost({ url: 'https://a.com/form', origin: 'null' }), 'a.com');
+  assert.equal(frameHost({ url: 'about:blank', origin: 'https://a.com' }), 'a.com');
+  assert.equal(frameHost({ url: 'about:srcdoc', origin: 'null' }), '');
+  assert.equal(frameHost({}), '');
+});
+
+test('sites switched off before the website list existed stay off', async (t) => {
+  let stored: Record<string, unknown> = {};
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'chrome');
+  t.after(() => {
+    if (before) Object.defineProperty(globalThis, 'chrome', before);
+    else Reflect.deleteProperty(globalThis, 'chrome');
+  });
+  Object.defineProperty(globalThis, 'chrome', {
+    configurable: true,
+    value: { storage: { local: { get: () => Promise.resolve(stored) } } },
+  });
+  assert.deepEqual((await readSettings()).sites, DEFAULT_SITES);
+  stored = { offHosts: ['mail.google.com', 'a.com'] };
+  assert.deepEqual((await readSettings()).sites, ['app.notion.com']);
+  stored = { offHosts: ['mail.google.com'], sites: ['mail.google.com'] };
+  assert.deepEqual((await readSettings()).sites, ['mail.google.com']);
 });
 
 test('manifest stays locked down', () => {

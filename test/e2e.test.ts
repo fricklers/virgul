@@ -514,6 +514,52 @@ describe('extension', { concurrency: 3 }, () => {
     await popup.getByText('mail.google.com', { exact: true }).waitFor();
   });
 
+  test('a form embedded from another site is only read when that site is on too', async (t) => {
+    const { context, page } = await open(t, resolve('dist'), false);
+    const worker = context.serviceWorkers()[0];
+    assert.ok(worker);
+    await approve(context, ['http://*/*', 'https://*/*']);
+    const popup = await openPopup(context);
+    const all = popup.getByRole('switch', { name: 'Check all websites' });
+    await all.check();
+    await waitFor('all sites', async () => (await registered(context)).includes('http://*/*'));
+    await all.uncheck();
+    await waitFor('the default sites', async () => (await registered(context)).includes('https://mail.google.com/*'));
+    await popup.close();
+    await page.bringToFront();
+    await worker.evaluate(() => {
+      const seen: unknown[] = [];
+      Object.assign(globalThis, { seen });
+      chrome.runtime.onMessage.addListener((message) => void seen.push(message));
+    });
+    const seen = (): Promise<unknown[]> => worker.evaluate(() => (globalThis as unknown as { seen: unknown[] }).seen);
+    const embedded = origin.replace('127.0.0.1', 'localhost');
+    await page.evaluate(async (src) => {
+      const frame = document.createElement('iframe');
+      frame.src = src;
+      const loaded = new Promise((done) => frame.addEventListener('load', done));
+      document.body.prepend(frame);
+      await loaded;
+    }, embedded);
+    await switchOn(context);
+    await page.bringToFront();
+    const area = page.frameLocator('iframe').locator('#area');
+    const asked = await waitFor('the frame to ask', async () => {
+      await area.blur();
+      await area.click();
+      const found = await seen();
+      return found.length > 0 && found;
+    });
+    assert.deepEqual(asked[0], { type: 'site', host: '127.0.0.1' });
+    await page.keyboard.type('She dont know.');
+    await page.waitForTimeout(1200);
+    const texts = async (): Promise<unknown[]> =>
+      (await seen()).filter((message) => typeof message === 'object' && message !== null && 'text' in message);
+    assert.deepEqual(await texts(), []);
+    await worker.evaluate(() => chrome.storage.local.set({ sites: ['127.0.0.1', 'localhost'] }));
+    await waitFor('the text to be checked', async () => (await texts()).length > 0);
+  });
+
   test('a refused permission leaves the site off', async (t) => {
     const { context } = await open(t, resolve('dist'), false);
     const popup = await openPopup(context);
