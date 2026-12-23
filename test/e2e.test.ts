@@ -414,9 +414,32 @@ describe('extension', { concurrency: 3 }, () => {
     await waitLines(cdp, 0);
     await redraw('weather');
     await waitLines(cdp, 1);
+    const card = async (): Promise<boolean> => (await overlayNodes(cdp)).some((node) => hasClass(node, 'card'));
     await clickLine(session);
+    await waitFor('the pinned card', card);
+    await redraw('of');
+    await waitFor('the card to close', async () => !(await card()));
+    await redraw('weather');
+    const [line] = await waitLines(cdp, 1);
+    const [x, y] = await center(cdp, line as Node);
+    await page.mouse.move(x, y + 100);
+    await page.mouse.move(x, y - 5);
     await redraw('of');
     await waitLines(cdp, 0);
+    await page.waitForTimeout(400);
+    assert.equal(await card(), false);
+    await redraw('weather');
+    await waitLines(cdp, 1);
+    await page.mouse.move(x + 1, y - 5);
+    await waitFor('the hover card', card);
+    await page.evaluate(() => {
+      const { fake } = window as unknown as { fake: { code: string; draw: () => void } };
+      const turnIntoCode = (): void => {
+        fake.code = 'of';
+        fake.draw();
+      };
+      window.addEventListener('click', turnIntoCode, { capture: true, once: true });
+    });
     await clickButton(session, 'depends on');
     await page.waitForTimeout(500);
     assert.equal(await docsText(page), '\u0003It depends of the weather.\n');

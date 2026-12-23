@@ -94,8 +94,8 @@ function draw(): void {
     const { left, top, width, height } = field.getBoundingClientRect();
     position = [left, top, width, height].join();
     const visible = issues.filter((issue) => !isLocked(current, issue.start, issue.end));
-    if (overlay.cardIssue && !visible.some((issue) => sameIssue(issue, overlay.cardIssue))) closeCard();
     overlay.render(field, current, visible);
+    if ([overlay.cardIssue, hovered].some((issue) => issue && !overlay.shows(issue))) closeCard();
   });
 }
 
@@ -300,7 +300,7 @@ function onMove(event: MouseEvent): void {
   if (target ? sameIssue(target, overlay.cardIssue) : !overlay.cardOpen) return;
   hoverTimer = setTimeout(
     () => {
-      if (hit && issues.some((issue) => sameIssue(issue, hit.issue))) openCard(hit);
+      if (hit && overlay.shows(hit.issue)) openCard(hit);
       else overlay.closeCard();
     },
     overlay.cardOpen ? HOVER_CLOSE : HOVER_OPEN,
