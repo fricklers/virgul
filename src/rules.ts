@@ -177,6 +177,8 @@ const ID_WOULD = any([
   ...set('be rather say recommend appreciate better been gone seen forgotten known eaten spoken heard thought hoped'),
 ]);
 
+const PARTICIPLE = any(new Set(Object.values(IRREGULAR).map(([, , part]) => part)));
+
 const lower = (value: string): string => value.toLowerCase();
 const pick = (table: Record<string, string>, key: string): string[] | null => {
   const value = table[lower(key)];
@@ -831,20 +833,28 @@ export const RULES: Rule[] = [
   rule(
     'id-would',
     'Use an apostrophe in "I\'d".',
-    `(?<=(?:^|[.!?,;:]\\s+|\\b(?:and|but|so|because|if|then|think|said|yes|well)\\s+)["“(]?)(?<x>id\\s+(?:(?:really|also|still|just|never|probably|definitely|even|already|always)\\s+)?(?:like(?!\\s*['"%=\\d])|${ID_WOULD}|${any(ALSO_NOUN)}(?=\\s+(?:it|them|him|her|you|the|an?|my|your|our|their)\\b))\\b)`,
-    (m) => [`I'd${m.groups.x.slice(2)}`],
+    `(?<=(?:^|[.!?,;:]\\s+|\\b(?:and|but|so|because|if|then|think|said|yes|well)\\s+)["“(]?)(?<x>id\\s+(?:(?:really|also|still|just|never|probably|definitely|even|already|always)\\s+)?(?:like(?!\\s*['"%=\\d])|${ID_WOULD}|${any(ALSO_NOUN)}(?=\\s+(?:it|them|him|her|you|the|an?|my|your|our|their)\\b)|${PARTICIPLE}(?=\\s+(?:it|them|him|her|you|me|us)\\b))\\b)`,
+    (m) => (m.groups.x.startsWith('ID') ? null : [`I'd${m.groups.x.slice(2)}`]),
     [
       ['Id like that.', "I'd like that."],
       ['Yes, id love to come.', "Yes, I'd love to come."],
       ['Yes, id go.', "Yes, I'd go."],
       ['Id been there before.', "I'd been there before."],
       ['Id already forgotten it.', "I'd already forgotten it."],
+      ['Id written it.', "I'd written it."],
+      ['Id given you the answer.', "I'd given you the answer."],
+      ['Id already taken it.', "I'd already taken it."],
+      ['Id sent it.', "I'd sent it."],
       ['Id check the file first.', "I'd check the file first."],
       ['I think id really prefer Monday.', "I think I'd really prefer Monday."],
     ],
     [
       'Id numbers are private.',
       'Id check failed again.',
+      'Id sent to the server.',
+      'If id given, use it.',
+      'The id sent it to the wrong page.',
+      'ID need not be unique.',
       'If id changes, reload.',
       'The user id like this one is short.',
       "Select it where a = 1 and id like '%x'.",
