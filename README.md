@@ -9,7 +9,7 @@ A private English (US) grammar and spelling checker for Chrome. It runs entirely
 1. Download or clone this repo, install [bun](https://bun.com) 1.5 or newer, then run `bun ci && bun run build`. The first build downloads the grammar model (112 MB) from this repo's `model-v1` release and checks its checksum.
 2. Open `chrome://extensions` and activate Developer mode.
 3. Choose "Load unpacked" and select `dist/`.
-4. Reload Gmail and Notion tabs that were already open.
+4. Reload Gmail, Google Docs and Notion tabs that were already open.
 
 After a code change, build again and press the reload icon on the extension card.
 
@@ -21,7 +21,7 @@ Point at or click underlined text to see fixes. Red is spelling, blue is everyth
 
 <img src="docs/screenshots/popup.png" width="292" alt="The toolbar popup with switches for the site, all websites and the deeper grammar check, then the list of websites and the dictionary.">
 
-virgül only runs on the websites you choose. Gmail and Notion (`app.notion.com`) are on from the start, and you can remove them. To add a site, open it and switch on "Check ..." in the popup. Chrome asks once for access to that site, and open tabs work right away. "Check all websites" is off by default. While it is on, switching a site off makes it an exception. A form embedded from another site is only checked if that site is switched on too.
+virgül only runs on the websites you choose. Gmail, Google Docs and Notion (`app.notion.com`) are on from the start, and you can remove them. To add a site, open it and switch on "Check ..." in the popup. Chrome asks once for access to that site, and open tabs work right away, except a Google Doc, which needs a reload. "Check all websites" is off by default. While it is on, switching a site off makes it an exception. A form embedded from another site is only checked if that site is switched on too.
 
 The starting list is `DEFAULT_SITES` in `src/sites.ts`, and each entry also needs a line under `host_permissions` in `static/manifest.json`.
 
@@ -33,9 +33,19 @@ Suggestions come from three places. Where two flag the same words, the first in 
 
 In rich text, nothing is suggested inside code or across an image, a mention, a line break or the edge of a link, because the fix would remove it.
 
-Paragraphs that look Turkish, Dutch or French are skipped (`src/language.ts`). Google Docs, code editors, and password, card and one-time-code fields are not checked. A field that was ever seen as a password stays unchecked, even after "show password" turns it into plain text. Only the first 50,000 characters of a field are checked, up to the last full sentence. Unbroken runs of 65 characters or more, such as long links and keys, are hidden from Harper because they can crash it.
+Paragraphs that look Turkish, Dutch or French are skipped (`src/language.ts`). Google Sheets, Slides and Drawings, code editors, and password, card and one-time-code fields are not checked. A field that was ever seen as a password stays unchecked, even after "show password" turns it into plain text. Only the first 50,000 characters of a field are checked, up to the last full sentence. Unbroken runs of 65 characters or more, such as long links and keys, are hidden from Harper because they can crash it.
 
 It only checks English. The grammar model takes about 630 MB of memory while you type, and about 200 MB is used without it.
+
+## Google Docs
+
+Google Docs draws its text as an image, so virgül cannot read it like a normal page. Docs has an undocumented feature for extensions that returns the text, the selection and an invisible box for each piece of text on screen. It works in three parts:
+
+- `src/docs-page.ts` runs inside the page, only on `docs.google.com/document`. It switches the feature on, reads the text and applies a fix by selecting the words and pasting the new ones. It has no access to the extension.
+- `src/docs.ts` runs in the extension's own isolated world and talks to it over a private channel that is set up before any script of the page runs.
+- `src/docs-text.ts` matches the boxes to the text, so underlines land under the right words.
+
+A fix is only applied if the document still has the exact text that was checked, and it is never tried twice. View-only documents, links, code fonts, text that someone suggested deleting, and anything across an image or a chip are left alone. In a document longer than 40,000 characters, the part around your cursor is checked. Google can change or remove this feature at any time. If underlines stop appearing in Docs, that is the first thing to check.
 
 ## Grammar model
 
@@ -46,7 +56,7 @@ The model is an 8-bit copy of [Proofbird gector-bert-en](https://huggingface.co/
 ## Security
 
 - Extension pages and the worker have a content security policy that blocks requests to any other origin.
-- Permissions are `storage`, `activeTab` and `scripting`, plus access to Gmail and Notion. Access to any other site is optional and asked for when you switch it on. Removing a site gives its access back.
+- Permissions are `storage`, `activeTab` and `scripting`, plus access to Gmail, Google Docs and Notion. Access to any other site is optional and asked for when you switch it on. Removing a site gives its access back.
 - Nothing is loaded into a page whose site is not switched on. A frame from another site inside a chosen page can get the script while Chrome still allows all sites, but no text is read there unless that site is switched on too. Chrome keeps the access from "Check all websites" after you switch it off, because giving it back would also take away the access to your chosen sites. virgül does not use it, and you can take it away under "Site access" on the extension's details page.
 - Only dictionary words, the website lists and the switches are stored. Text is held in memory.
 - When you switch a site off, tabs that are already open stop reading text at once. Until they are reloaded, focusing a field only asks the worker whether the site is on.

@@ -1,5 +1,5 @@
 import { readSettings, updateSettings } from './settings.ts';
-import { ALL_SITES, hasAccess, isOn, originsOf, switchSite, UNSUPPORTED_SITE } from './sites.ts';
+import { ALL_SITES, hasAccess, isOn, originsOf, switchSite, isDocsEditor, isSupported } from './sites.ts';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
@@ -19,6 +19,7 @@ const noWords = element('no-words', HTMLParagraphElement);
 const wordList = element('words', HTMLUListElement);
 
 let host: string | null = null;
+let needsReload = false;
 
 async function run(action: () => Promise<void>): Promise<void> {
   try {
@@ -33,8 +34,10 @@ async function run(action: () => Promise<void>): Promise<void> {
 async function currentHost(): Promise<string | null> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.url || !URL.canParse(tab.url)) return null;
-  const { protocol, hostname } = new URL(tab.url);
-  return (protocol === 'http:' || protocol === 'https:') && hostname !== UNSUPPORTED_SITE ? hostname : null;
+  const url = new URL(tab.url);
+  if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !isSupported(url)) return null;
+  needsReload = isDocsEditor(url);
+  return url.hostname;
 }
 
 function showList(list: HTMLUListElement, empty: HTMLElement, items: string[], drop: (item: string) => void): void {
@@ -95,6 +98,8 @@ active.addEventListener('change', () => {
   change(async () => {
     if (needsAccess && !(await chrome.permissions.request({ origins: originsOf(name) }))) return;
     await updateSettings((latest) => switchSite(latest, name, on));
+    status.textContent = 'Reload this document to start checking it.';
+    status.hidden = !(on && needsReload);
   });
 });
 all.addEventListener('change', () => {

@@ -1,13 +1,16 @@
 import {
   findField,
   isActive,
-  isProtected,
+  canvasOf,
+  isLocked,
   isTextControl,
   replaceText,
   snapshot,
   type Field,
   type Snapshot,
 } from './field.ts';
+import { watchDocs } from './docs.ts';
+import { isDocsEditor } from './sites.ts';
 import { Overlay, sameIssue, type Hit } from './overlay.ts';
 import { clip, editPosition, shiftIssues, shiftSpans } from './text.ts';
 import { MAX_TEXT, type CheckResponse, type Issue, type Refresh, type Request, type Span } from './types.ts';
@@ -90,8 +93,7 @@ function draw(): void {
     if (!field) return;
     const { left, top, width, height } = field.getBoundingClientRect();
     position = [left, top, width, height].join();
-    const { segments } = current;
-    const visible = issues.filter((issue) => !isProtected(segments, issue.start, issue.end));
+    const visible = issues.filter((issue) => !isLocked(current, issue.start, issue.end));
     if (overlay.cardIssue && !visible.some((issue) => sameIssue(issue, overlay.cardIssue))) closeCard();
     overlay.render(field, current, visible);
   });
@@ -247,13 +249,17 @@ async function start(target: Field): Promise<void> {
   if (status !== 'ok' || !eligible) return;
   field = target;
   current = snapshot(target);
+  near = current.caret ?? 0;
+  caret = near;
   resizer.observe(target);
-  observer.observe(
-    target,
-    isTextControl(target)
-      ? { attributeFilter: ELIGIBILITY }
-      : { childList: true, characterData: true, subtree: true, attributeFilter: ['contenteditable'] },
-  );
+  if (!canvasOf(target)) {
+    observer.observe(
+      target,
+      isTextControl(target)
+        ? { attributeFilter: ELIGIBILITY }
+        : { childList: true, characterData: true, subtree: true, attributeFilter: ['contenteditable'] },
+    );
+  }
   poll = setInterval(watch, POLL);
   void check();
 }
@@ -327,6 +333,13 @@ function openCard(hit: Hit): void {
   });
 }
 
+function onKey(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !overlay.cardOpen) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  closeCard();
+}
+
 function listen(): void {
   const options = { capture: true, passive: true, signal: stop.signal };
   document.addEventListener('focusin', (event) => adopt(event.composedPath()[0] ?? null), options);
@@ -360,16 +373,7 @@ function listen(): void {
     options,
   );
   window.addEventListener('resize', () => draw(), options);
-  document.addEventListener(
-    'keydown',
-    (event) => {
-      if (event.key !== 'Escape' || !overlay.cardOpen) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      closeCard();
-    },
-    { capture: true, signal: stop.signal },
-  );
+  document.addEventListener('keydown', onKey, { capture: true, signal: stop.signal });
 
   chrome.runtime.onMessage.addListener((message: Refresh, sender) => {
     if (sender.id !== chrome.runtime.id || message.type !== 'refresh') return;
@@ -378,6 +382,21 @@ function listen(): void {
   });
 
   adopt(document.activeElement);
+  if (isDocsEditor(location))
+    watchDocs(
+      {
+        focus: adopt,
+        blur: () => {
+          if (field && canvasOf(field)) release();
+        },
+        change: (editor) => {
+          adopt(editor);
+          changed();
+        },
+        key: onKey,
+      },
+      stop.signal,
+    );
 }
 
 if (!Object.hasOwn(globalThis, 'virgul')) {

@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "virgül",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Private English grammar checker. Runs entirely in the browser.",
   "minimum_chrome_version": "140",
   "permissions": ["storage", "activeTab", "scripting"],
-  "host_permissions": ["https://mail.google.com/*", "https://app.notion.com/*"],
+  "host_permissions": ["https://mail.google.com/*", "https://docs.google.com/*", "https://app.notion.com/*"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "background.js" },
   "action": { "default_popup": "popup.html", "default_title": "virgül" },

@@ -1,5 +1,16 @@
 import { readSettings } from '../src/settings.ts';
-import { ALL_SITES, areOn, DEFAULT_SITES, frameHost, isOn, originsOf, switchSite } from '../src/sites.ts';
+import { fromRaw, pickWindow, placeGroups, toRaw, toReadable } from '../src/docs-text.ts';
+import {
+  ALL_SITES,
+  areOn,
+  DEFAULT_SITES,
+  frameHost,
+  isDocsEditor,
+  isOn,
+  isSupported,
+  originsOf,
+  switchSite,
+} from '../src/sites.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { before, describe, mock, test } from 'node:test';
@@ -317,9 +328,64 @@ test('sites switched off before the website list existed stay off', async (t) =>
   });
   assert.deepEqual((await readSettings()).sites, DEFAULT_SITES);
   stored = { offHosts: ['mail.google.com', 'a.com'] };
-  assert.deepEqual((await readSettings()).sites, ['app.notion.com']);
+  assert.deepEqual((await readSettings()).sites, ['docs.google.com', 'app.notion.com']);
+  stored = { offHosts: ['docs.google.com'] };
+  assert.deepEqual((await readSettings()).sites, ['mail.google.com', 'app.notion.com']);
   stored = { offHosts: ['mail.google.com'], sites: ['mail.google.com'] };
   assert.deepEqual((await readSettings()).sites, ['mail.google.com']);
+});
+
+test('Docs text keeps positions through paragraph breaks and hides objects', () => {
+  const raw = '\u0003Title\nA\u00a0chip \ue909 and a line\u000bbreak.\nEnd\n';
+  const { text, breaks } = toReadable(raw, [{ start: 1, end: 3 }]);
+  assert.equal(text, '\n\n\ufffc\ufffctle\n\nA chip \ufffc and a line\nbreak.\n\nEnd\n\n');
+  for (const word of ['tle', 'A', 'and', 'break', 'End']) {
+    const shown = text.indexOf(word);
+    assert.equal(toRaw(breaks, shown), raw.indexOf(word), word);
+    assert.equal(fromRaw(breaks, raw.indexOf(word)), shown, word);
+  }
+});
+
+test('Docs lines are matched to the text, also when they repeat', () => {
+  const text = '\u0003Agenda\nSame line\nOnly here\nSame line\nAgenda\nLast one\n';
+  const placed = placeGroups(text, [
+    ['●', 'Same line'],
+    ['Only', 'here'],
+    ['●', 'Same line'],
+    ['Agenda'],
+    ['1.', 'Last one'],
+  ]);
+  assert.deepEqual(placed, [[-1, 8], [18, 23], [-1, 28], [38], [-1, 45]]);
+  assert.deepEqual(placeGroups('a b a b', [['a b']]), [null]);
+  assert.deepEqual(placeGroups('some text', [['other']]), [null]);
+});
+
+test('long Docs are checked around the caret and the window only moves near its edge', () => {
+  const raw = 'A line of text here.\n'.repeat(10_000);
+  const first = pickWindow(raw, 100_000, { start: 0, end: 0 });
+  assert.ok(first.start < 100_000 && first.end > 100_000 && first.end - first.start <= 40_000);
+  assert.equal(raw[first.start - 1], '\n');
+  assert.deepEqual(pickWindow(raw, 103_000, first), first);
+  assert.notDeepEqual(pickWindow(raw, first.end - 100, first), first);
+  assert.deepEqual(pickWindow('short', 2, first), { start: 0, end: 5 });
+});
+
+test('only the Docs editor gets the Docs scripts', () => {
+  const at = (path: string): [boolean, boolean] => {
+    const url = new URL(`https://docs.google.com${path}`);
+    return [isDocsEditor(url), isSupported(url)];
+  };
+  assert.deepEqual(at('/document/d/1/edit'), [true, true]);
+  assert.deepEqual(at('/a/example.com/document/d/1/edit'), [true, true]);
+  assert.deepEqual(at('/forms/d/1/viewform'), [false, true]);
+  assert.deepEqual(at('/spreadsheets/d/1/edit'), [false, false]);
+  assert.deepEqual(
+    [
+      isDocsEditor(new URL('https://example.com/document/d/1')),
+      isSupported(new URL('https://example.com/spreadsheets/')),
+    ],
+    [false, true],
+  );
 });
 
 test('manifest stays locked down', () => {
@@ -339,6 +405,9 @@ test('source has no HTML injection, eval or network calls', async () => {
   for (const file of [
     'background',
     'content',
+    'docs',
+    'docs-page',
+    'docs-text',
     'deep',
     'engine',
     'field',

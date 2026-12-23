@@ -31,7 +31,7 @@ await ensureModel();
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist');
 const result = await Bun.build({
-  entrypoints: ['src/background.ts', 'src/content.ts', 'src/popup.ts'],
+  entrypoints: ['src/background.ts', 'src/content.ts', 'src/popup.ts', 'src/docs-page.ts'],
   outdir: 'dist',
   target: 'browser',
   format: 'iife',

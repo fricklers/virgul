@@ -1,0 +1,106 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Fake Docs</title>
+<style>
+  body {
+    margin: 0;
+  }
+  .kix-appview-editor {
+    height: 500px;
+    overflow: auto;
+  }
+  iframe {
+    position: absolute;
+    top: -100px;
+    height: 10px;
+  }
+  svg {
+    display: block;
+    width: 700px;
+    height: 900px;
+  }
+</style>
+<div id="docs-toolbar-mode-switcher" class="edit-mode">mode</div>
+<input id="title" />
+<div class="kix-appview-editor">
+  <div class="kix-rotatingtilemanager-content"><div class="kix-canvas-tile-content"></div></div>
+</div>
+<iframe class="docs-texteventtarget-iframe"></iframe>
+<script>
+  const SVG = 'http://www.w3.org/2000/svg';
+  const FONT = '400 16px Arial';
+  const fake = { text: '\u0003\n', start: 1, end: 1, links: [], ignorePaste: false, setSelections: 0 };
+  const tile = document.querySelector('.kix-canvas-tile-content');
+  const frame = document.querySelector('iframe');
+  const pen = document.createElement('canvas').getContext('2d');
+  pen.font = FONT;
+  function draw() {
+    const svg = document.createElementNS(SVG, 'svg');
+    let y = 20;
+    for (const paragraph of fake.text.slice(1).split('\n')) {
+      const group = document.createElementNS(SVG, 'g');
+      group.setAttribute('role', 'paragraph');
+      for (const line of paragraph.match(/\S.{0,60}(?=\s|$)|\S{61,}/g) ?? []) {
+        const rect = document.createElementNS(SVG, 'rect');
+        const set = (name, value) => rect.setAttribute(name, value);
+        set('x', 40);
+        set('y', y);
+        set('width', pen.measureText(line).width);
+        set('height', 18);
+        set('fill', 'none');
+        set('aria-label', line);
+        set('data-font-css', FONT);
+        const shown = document.createElementNS(SVG, 'text');
+        shown.setAttribute('x', 40);
+        shown.setAttribute('y', y + 14);
+        shown.setAttribute('style', `font: ${FONT}`);
+        shown.textContent = line;
+        group.append(rect, shown);
+        y += 24;
+      }
+      svg.append(group);
+      y += 6;
+    }
+    tile.replaceChildren(svg);
+  }
+  function write(text) {
+    fake.text = fake.text.slice(0, fake.start) + text + fake.text.slice(fake.end);
+    fake.start = fake.end = fake.start + text.length;
+    setTimeout(draw, 20);
+  }
+  if (window._docs_annotate_canvas_by_ext) {
+    window._docs_annotate_getAnnotatedText = async () => {
+      const { text, start, end, links } = fake;
+      return {
+        getText: () => text,
+        getSelection: () => [{ start, end }],
+        getAnnotations: () => ({ link: links.map((range) => ({ range })) }),
+        setSelection: (from, to) => {
+          fake.setSelections += 1;
+          fake.start = from;
+          fake.end = to;
+          frame.contentDocument.activeElement?.blur();
+        },
+      };
+    };
+  }
+  const inner = frame.contentDocument;
+  inner.body.innerHTML = '<div contenteditable="true" role="textbox">';
+  const target = inner.body.firstElementChild;
+  target.addEventListener('keydown', (event) => {
+    if (event.metaKey || event.key.length > 1 !== (event.key === 'Enter')) return;
+    event.preventDefault();
+    write(event.key === 'Enter' ? '\n' : event.key);
+  });
+  target.addEventListener('paste', (event) => {
+    event.preventDefault();
+    const text = event.clipboardData.getData('text/plain').replace(/^ +| +$/g, '');
+    if (!fake.ignorePaste) setTimeout(() => write(text.replaceAll('\u00a0', ' ')), 30);
+  });
+  document.querySelector('.kix-appview-editor').addEventListener('mousedown', (event) => {
+    event.preventDefault();
+    target.focus();
+  });
+  window.fake = fake;
+  draw();
+</script>

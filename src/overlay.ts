@@ -1,4 +1,4 @@
-import { isTextControl, toRange, type Field, type Snapshot } from './field.ts';
+import { canvasOf, isTextControl, toRange, type Field, type Snapshot } from './field.ts';
 import type { Fix, Issue } from './types.ts';
 
 const MAX_LINES = 400;
@@ -191,15 +191,20 @@ export class Overlay {
     if (isTextControl(field)) this.syncMirror(field);
     const hits: Hit[] = [];
     for (const issue of issues) {
-      const range = isTextControl(field) ? this.mirrorRange(issue) : toRange(current.segments, issue.start, issue.end);
-      if (!range) continue;
-      for (const box of range.getClientRects()) {
+      for (const box of this.boxes(field, current, issue)) {
         const rect = intersect(box, area);
         if (rect) hits.push({ issue, rect });
         if (hits.length >= MAX_LINES) return hits;
       }
     }
     return hits;
+  }
+
+  private boxes(field: Field, current: Snapshot, issue: Issue): Iterable<DOMRect> {
+    const canvas = canvasOf(field);
+    if (canvas) return canvas.boxes(issue.start, issue.end);
+    const range = isTextControl(field) ? this.mirrorRange(issue) : toRange(current.segments, issue.start, issue.end);
+    return range?.getClientRects() ?? [];
   }
 
   private attach(field: Field): void {

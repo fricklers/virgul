@@ -1,8 +1,23 @@
 import type { Settings } from './settings.ts';
 
-export const DEFAULT_SITES = ['mail.google.com', 'app.notion.com'];
+export const DEFAULT_SITES = ['mail.google.com', 'docs.google.com', 'app.notion.com'];
 export const ALL_SITES = ['http://*/*', 'https://*/*'];
-export const UNSUPPORTED_SITE = 'docs.google.com';
+export const DOCS_HOST = 'docs.google.com';
+export const DOCS_PAGES = [`https://${DOCS_HOST}/document/*`, `https://${DOCS_HOST}/a/*/document/*`];
+export const UNSUPPORTED_PAGES = ['spreadsheets', 'presentation', 'drawings'].flatMap((name) => [
+  `https://${DOCS_HOST}/${name}/*`,
+  `https://${DOCS_HOST}/a/*/${name}/*`,
+]);
+
+type Place = { hostname: string; pathname: string };
+
+export function isDocsEditor({ hostname, pathname }: Place): boolean {
+  return hostname === DOCS_HOST && /^\/(?:a\/[^/]+\/)?document\//.test(pathname);
+}
+
+export function isSupported({ hostname, pathname }: Place): boolean {
+  return hostname !== DOCS_HOST || !/^\/(?:a\/[^/]+\/)?(?:spreadsheets|presentation|drawings)\//.test(pathname);
+}
 
 export function originsOf(host: string): string[] {
   return DEFAULT_SITES.includes(host) ? [`https://${host}/*`] : [`http://${host}/*`, `https://${host}/*`];

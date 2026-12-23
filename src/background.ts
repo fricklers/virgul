@@ -4,12 +4,23 @@ import { Engine, type Checks } from './engine.ts';
 import { parseRequest } from './messages.ts';
 import { loadModel } from './model.ts';
 import { readSettings, strings, updateSettings, type Settings } from './settings.ts';
-import { ALL_SITES, areOn, DEFAULT_SITES, frameHost, hasAccess, originsOf, UNSUPPORTED_SITE } from './sites.ts';
+import {
+  ALL_SITES,
+  areOn,
+  DEFAULT_SITES,
+  DOCS_HOST,
+  DOCS_PAGES,
+  frameHost,
+  hasAccess,
+  isDocsEditor,
+  isOn,
+  isSupported,
+  originsOf,
+  UNSUPPORTED_PAGES,
+} from './sites.ts';
 import { MAX_WORDS, type CheckResponse, type Refresh, type Request } from './types.ts';
 
 type Part = 'checker' | 'grammar model' | 'website list';
-
-const SCRIPT = 'content';
 
 const runner = new ModelRunner(loadModel);
 const deep = new DeepChecker(runner.correct);
@@ -167,33 +178,44 @@ async function allowedOrigins(): Promise<string[]> {
   return origins.flat();
 }
 
-async function registerScript(matches: string[]): Promise<void> {
-  const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [SCRIPT] });
-  if (matches.length === 0) {
-    if (registered.length > 0) await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT] });
-    return;
-  }
-  const script = {
-    id: SCRIPT,
+function scriptsFor(matches: string[], docs: boolean): chrome.scripting.RegisteredContentScript[] {
+  if (matches.length === 0) return [];
+  const site: chrome.scripting.RegisteredContentScript = {
+    id: 'site',
     matches,
-    excludeMatches: [`https://${UNSUPPORTED_SITE}/*`],
+    excludeMatches: [...DOCS_PAGES, ...UNSUPPORTED_PAGES],
     js: ['content.js'],
     allFrames: true,
-    runAt: 'document_idle' as const,
+    runAt: 'document_idle',
   };
-  if (registered.length > 0) await chrome.scripting.updateContentScripts([script]);
-  else await chrome.scripting.registerContentScripts([script]);
+  if (!docs) return [site];
+  return [
+    site,
+    { id: 'docs-page', matches: DOCS_PAGES, js: ['docs-page.js'], runAt: 'document_start', world: 'MAIN' },
+    { id: 'docs', matches: DOCS_PAGES, js: ['content.js'], runAt: 'document_start' },
+  ];
+}
+
+async function registerScripts(scripts: chrome.scripting.RegisteredContentScript[]): Promise<void> {
+  const known = (await chrome.scripting.getRegisteredContentScripts()).map(({ id }) => id);
+  const gone = known.filter((id) => !scripts.some((script) => script.id === id));
+  const kept = scripts.filter(({ id }) => known.includes(id));
+  const added = scripts.filter(({ id }) => !known.includes(id));
+  if (gone.length > 0) await chrome.scripting.unregisterContentScripts({ ids: gone });
+  if (kept.length > 0) await chrome.scripting.updateContentScripts(kept);
+  if (added.length > 0) await chrome.scripting.registerContentScripts(added);
 }
 
 async function addToOpenTabs(matches: string[]): Promise<void> {
   if (matches.length === 0) return;
   const tabs = await chrome.tabs.query({ url: matches, discarded: false });
   await Promise.allSettled(
-    tabs.flatMap(({ id, url }) =>
-      id === undefined || !url || new URL(url).hostname === UNSUPPORTED_SITE
-        ? []
-        : [chrome.scripting.executeScript({ target: { tabId: id, allFrames: true }, files: ['content.js'] })],
-    ),
+    tabs.flatMap(({ id, url }) => {
+      if (id === undefined || !url) return [];
+      const place = new URL(url);
+      if (isDocsEditor(place) || !isSupported(place)) return [];
+      return [chrome.scripting.executeScript({ target: { tabId: id, allFrames: true }, files: ['content.js'] })];
+    }),
   );
 }
 
@@ -201,7 +223,8 @@ function syncSites(openTabs: boolean): Promise<void> {
   syncs = syncs.then(async () => {
     try {
       const matches = await allowedOrigins();
-      await registerScript(matches);
+      const docs = isOn(await readSettings(), DOCS_HOST) && (await hasAccess(originsOf(DOCS_HOST)));
+      await registerScripts(scriptsFor(matches, docs));
       if (openTabs) await addToOpenTabs(matches);
       if (failing.delete('website list')) await showBadge();
     } catch (error) {

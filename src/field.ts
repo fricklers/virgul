@@ -1,5 +1,13 @@
+import type { Span } from './types.ts';
+
 export type Segment = { node: Text; start: number; end: number; code: boolean; link: Element | null };
-export type Snapshot = { text: string; segments: Segment[] };
+export type Snapshot = { text: string; segments: Segment[]; locked?: Span[]; caret?: number };
+export type Canvas = {
+  usable: () => boolean;
+  snapshot: () => Snapshot;
+  boxes: (start: number, end: number) => DOMRect[];
+  replace: (start: number, end: number, replacement: string) => Promise<boolean>;
+};
 export type Field = HTMLTextAreaElement | HTMLInputElement | HTMLElement;
 
 const BLOCKS = new Set('P DIV LI UL OL H1 H2 H3 H4 H5 H6 BLOCKQUOTE PRE TR TD TH TABLE SECTION ARTICLE HR'.split(' '));
@@ -10,7 +18,16 @@ const OBJECT = '\ufffc';
 const SENSITIVE = /pass(word|code|wd)?\b|pwd|otp|cvv|cvc|ssn|secret|token|card-?_?num|iban|api-?_?key/i;
 const SENSITIVE_AUTOCOMPLETE = /(^|\s)(cc-|one-time-code|current-password|new-password)/i;
 const passwords = new WeakSet<HTMLInputElement>();
+const canvases = new WeakMap<Element, Canvas>();
 const CODE_EDITORS = '.monaco-editor, .cm-editor, .CodeMirror, .ace_editor';
+
+export function registerCanvas(field: HTMLElement, canvas: Canvas): void {
+  canvases.set(field, canvas);
+}
+
+export function canvasOf(field: Element): Canvas | undefined {
+  return canvases.get(field);
+}
 
 export function isTextControl(el: Element): el is HTMLTextAreaElement | HTMLInputElement {
   return el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement;
@@ -18,6 +35,8 @@ export function isTextControl(el: Element): el is HTMLTextAreaElement | HTMLInpu
 
 export function findField(target: EventTarget | null): Field | null {
   if (!(target instanceof HTMLElement) || target.closest(CODE_EDITORS)) return null;
+  const canvas = canvases.get(target);
+  if (canvas) return canvas.usable() ? target : null;
   if (isTextControl(target)) {
     if (target instanceof HTMLInputElement) {
       if (target.type === 'password') passwords.add(target);
@@ -42,6 +61,8 @@ export function isActive(field: Field): boolean {
 }
 
 export function snapshot(field: Field): Snapshot {
+  const canvas = canvases.get(field);
+  if (canvas) return canvas.snapshot();
   if (isTextControl(field)) return { text: field.value, segments: [] };
   const segments: Segment[] = [];
   let text = '';
@@ -104,6 +125,11 @@ export function isProtected(segments: Segment[], start: number, end: number): bo
   return false;
 }
 
+export function isLocked({ segments, locked }: Snapshot, start: number, end: number): boolean {
+  if (locked) return locked.some((span) => span.start < end && start < span.end);
+  return isProtected(segments, start, end);
+}
+
 export function toRange(segments: Segment[], start: number, end: number): Range | null {
   const first = segments[firstEndingAfter(segments, start)];
   const last = segments[firstEndingAfter(segments, end - 1)];
@@ -135,7 +161,9 @@ export async function replaceText(
   replacement: string,
 ): Promise<boolean> {
   const current = snapshot(field);
-  if (current.text.slice(start, end) !== expected || isProtected(current.segments, start, end)) return false;
+  if (current.text.slice(start, end) !== expected || isLocked(current, start, end)) return false;
+  const canvas = canvases.get(field);
+  if (canvas) return canvas.replace(start, end, replacement);
   field.focus();
   if (isTextControl(field)) {
     field.setSelectionRange(start, end);

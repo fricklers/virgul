@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,7 @@ import { after, before, describe, test, type TestContext } from 'node:test';
 import { browserPath } from './browser.ts';
 import { chromium, type BrowserContext, type CDPSession, type Page } from 'playwright';
 
+const DOCS = 'https://docs.google.com/document/d/1/edit';
 const SHOTS = '/tmp/playwright-mcp/virgul';
 const HTML = `<!doctype html><meta charset="utf-8"><title>Fixture</title>
 <style>body{font:16px/1.5 system-ui;padding:24px}textarea,input,#rich{display:block;width:460px;margin:0 0 20px;padding:10px;font:inherit;border:1px solid #999}textarea{height:80px}</style>
@@ -50,7 +51,7 @@ async function openPopup(context: BrowserContext, url = origin): Promise<Page> {
 
 const registered = (context: BrowserContext): Promise<string[]> =>
   context.serviceWorkers()[0]?.evaluate(async () => {
-    const [script] = await chrome.scripting.getRegisteredContentScripts();
+    const [script] = await chrome.scripting.getRegisteredContentScripts({ ids: ['site'] });
     return (script?.matches ?? []).toSorted();
   }) ?? Promise.resolve([]);
 
@@ -100,6 +101,31 @@ async function open(t: TestContext, extension = resolve('dist'), on = true): Pro
   await page.goto(origin);
   return { context, page, cdp: await context.newCDPSession(page), outside };
 }
+
+async function openDocs(t: TestContext, on = true): Promise<Session> {
+  const session = await open(t, resolve('dist'), false);
+  const { context, page } = session;
+  const scripts = async (): Promise<number> =>
+    (await context.serviceWorkers()[0]?.evaluate(() => chrome.scripting.getRegisteredContentScripts()))?.length ?? 0;
+  await waitFor('Docs scripts', async () => (await scripts()) === 3);
+  if (!on) {
+    await context.serviceWorkers()[0]?.evaluate(() => chrome.storage.local.set({ sites: [] }));
+    await waitFor('no scripts', async () => (await scripts()) === 0);
+  }
+  const body = await readFile('test/docs.html', 'utf8');
+  await context.route(/^https:\/\/docs\.google\.com\/document\//, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body }),
+  );
+  await page.goto(DOCS);
+  await page.mouse.click(300, 300);
+  session.outside.length = 0;
+  return session;
+}
+
+const docsText = (page: Page): Promise<string> =>
+  page.evaluate(() => (window as unknown as { fake: { text: string } }).fake.text);
+const fakeDocs = (page: Page, change: object): Promise<void> =>
+  page.evaluate((next) => void Object.assign((window as unknown as { fake: object }).fake, next), change);
 
 async function overlayNodes(cdp: CDPSession): Promise<Node[]> {
   const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
@@ -457,7 +483,7 @@ describe('extension', { concurrency: 3 }, () => {
         const found = await registered(context);
         return found.length > 0 && found;
       }),
-      ['https://app.notion.com/*', 'https://mail.google.com/*'],
+      ['https://app.notion.com/*', 'https://docs.google.com/*', 'https://mail.google.com/*'],
     );
     await page.click('#area');
     await page.keyboard.type('She dont know.');
@@ -484,7 +510,7 @@ describe('extension', { concurrency: 3 }, () => {
     await site.check();
     await waitLines(cdp, 1);
     assert.equal(await page.locator('[popover]').count(), 1);
-    for (const name of ['mail.google.com', 'app.notion.com', '127.0.0.1'])
+    for (const name of ['mail.google.com', 'docs.google.com', 'app.notion.com', '127.0.0.1'])
       await popup.getByRole('button', { name: `Remove ${name}` }).click();
     await waitFor('nothing registered', async () => (await registered(context)).length === 0);
     await popup.getByText('None yet.').waitFor();
@@ -510,7 +536,7 @@ describe('extension', { concurrency: 3 }, () => {
     await waitLines(cdp, 1);
     await all.uncheck();
     await waitLines(cdp, 0);
-    await waitFor('only the chosen sites', async () => (await registered(context)).length === 2);
+    await waitFor('only the chosen sites', async () => (await registered(context)).length === 3);
     await popup.getByText('mail.google.com', { exact: true }).waitFor();
   });
 
@@ -571,15 +597,94 @@ describe('extension', { concurrency: 3 }, () => {
       await toggle.click();
       await waitFor('switch back off', async () => !(await toggle.isChecked()));
     }
-    assert.equal((await registered(context)).length, 2);
+    assert.equal((await registered(context)).length, 3);
     assert.equal(await popup.evaluate(async () => Object.keys(await chrome.storage.local.get()).length), 0);
   });
 
-  test('Google Docs is shown as not available', async (t) => {
-    const { context } = await open(t, resolve('dist'), false);
-    const popup = await openPopup(context, 'https://docs.google.com/document/d/1/edit');
-    await popup.getByText('Not available on this page').waitFor();
-    assert.equal(await popup.getByRole('switch').count(), 2);
+  test('Google Docs: underlines the right words and applies fixes', async (t) => {
+    const session = await openDocs(t);
+    const { page, cdp } = session;
+    await page.keyboard.type('Meeting notes');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(
+      'We talked for a while and then agreed that my colleague Sam likes this replacment a lot.',
+    );
+    const [line] = await waitLines(cdp, 1);
+    assert.ok(line);
+    const [x] = await center(cdp, line);
+    const expected = await page.evaluate(() => {
+      const label = [...document.querySelectorAll('text')].find((node) => node.textContent?.includes('replacment'));
+      const start = label?.textContent?.indexOf('replacment') ?? 0;
+      const from = label?.getStartPositionOfChar(start).x ?? 0;
+      const to = label?.getEndPositionOfChar(start + 'replacment'.length - 1).x ?? 0;
+      return (from + to) / 2;
+    });
+    assert.ok(Math.abs(x - expected) < 2, `${x} is not ${expected}`);
+    await page.screenshot({ path: `${SHOTS}/docs.png` });
+    await clickLine(session);
+    await clickButton(session, 'replacement');
+    await waitFor('fix', async () => (await docsText(page)).includes('likes this replacement a lot.'));
+    await waitLines(cdp, 0);
+    await page.keyboard.type('!');
+    assert.match((await docsText(page)).slice(1), /^Meeting notes\nWe talked .* this replacement! a lot\.\n$/);
+    assert.deepEqual(session.outside, []);
+  });
+
+  test('Google Docs: a word that has to go is removed without touching its neighbors', async (t) => {
+    const session = await openDocs(t);
+    await session.page.keyboard.type('I saw the the house.');
+    await waitLines(session.cdp, 1);
+    await clickLine(session);
+    const button = await waitFor('fix button', async () =>
+      (await overlayNodes(session.cdp)).find((node) => node.nodeName === 'BUTTON'),
+    );
+    await session.page.mouse.click(...(await center(session.cdp, button)));
+    await waitFor('fix', async () => (await docsText(session.page)) === '\u0003I saw the house.\n');
+  });
+
+  test('Google Docs: links stay untouched and a paste that Docs ignores is not repeated', async (t) => {
+    const session = await openDocs(t);
+    const { page, cdp } = session;
+    await page.keyboard.type('She dont know.');
+    await waitLines(cdp, 1);
+    await fakeDocs(page, { links: [{ start: 1, end: 10 }] });
+    await waitLines(cdp, 0);
+    await fakeDocs(page, { links: [], ignorePaste: true });
+    await waitLines(cdp, 1);
+    await clickLine(session);
+    await clickButton(session, "don't");
+    await page.waitForTimeout(2000);
+    assert.equal(await docsText(page), '\u0003She dont know.\n');
+    assert.equal(
+      await page.evaluate(() => (window as unknown as { fake: { setSelections: number } }).fake.setSelections),
+      1,
+    );
+  });
+
+  test('Google Docs: checking survives a visit to another field and stops in a view-only document', async (t) => {
+    const { page, cdp } = await openDocs(t);
+    await page.keyboard.type('She dont know.');
+    await waitLines(cdp, 1);
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>('#title')?.focus();
+      document.querySelector('iframe')?.contentDocument?.querySelector<HTMLElement>('[contenteditable]')?.focus();
+    });
+    await page.keyboard.type(' He dont care.');
+    await waitLines(cdp, 2);
+    await page.evaluate(() => document.querySelector('#docs-toolbar-mode-switcher')?.remove());
+    await waitLines(cdp, 0);
+  });
+
+  test('Google Docs: nothing is loaded when it is switched off, and Sheets is not available', async (t) => {
+    const { context, page } = await openDocs(t, false);
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => '_docs_annotate_canvas_by_ext' in window), false);
+    const sheet = await openPopup(context, 'https://docs.google.com/spreadsheets/d/1/edit');
+    await sheet.getByText('Not available on this page').waitFor();
+    assert.equal(await sheet.getByRole('switch').count(), 2);
+    const popup = await openPopup(context, DOCS);
+    await popup.getByRole('switch', { name: 'Check docs.google.com' }).check();
+    await popup.getByText('Reload this document to start checking it.').waitFor();
   });
 
   test('a fix never lands in another field when focus moves', async (t) => {
