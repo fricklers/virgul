@@ -7,6 +7,25 @@ const MODEL = {
 };
 const REFUSE_IMPORT =
   "function refuseImport() { return Promise.reject(new Error('virgül does not load code at runtime')); }";
+const UNUSED_IMPORTS = [
+  'import(/* webpackIgnore: true */ /* @vite-ignore */ "fs")',
+  'import(\n\t\t/* webpackIgnore: true */\n\t\t/* @vite-ignore */\n\t\t"fs"\n)',
+  'import(/*webpackIgnore:true*/ /*@vite-ignore*/ r)',
+];
+
+async function blockImports(path: string): Promise<void> {
+  let code = await Bun.file(path).text();
+  if (path.endsWith('/background.js')) {
+    for (const call of UNUSED_IMPORTS) {
+      const found = code.split(call).length - 1;
+      if (found !== 1) throw new Error(`Expected one ${call} in ${path}, found ${found}`);
+      code = code.replace(call, call.replace('import', 'refuseImport'));
+    }
+    await Bun.write(path, `${REFUSE_IMPORT}\n${code}`);
+  }
+  const unknown = code.match(/\bimport\s*\(.{0,80}/);
+  if (unknown) throw new Error(`Unexpected import in ${path}: ${unknown[0]}`);
+}
 
 async function digest(path: string): Promise<string> {
   const hash = new Bun.CryptoHasher('sha256');
@@ -43,11 +62,7 @@ const result = await Bun.build({
 });
 for (const log of result.logs) console.warn(log);
 if (!result.success) throw new Error('Build failed');
-for (const { path } of result.outputs) {
-  const code = await Bun.file(path).text();
-  const blocked = code.replace(/\bimport\s*\(/g, 'refuseImport(');
-  if (blocked !== code) await Bun.write(path, `${REFUSE_IMPORT}\n${blocked}`);
-}
+for (const { path } of result.outputs) await blockImports(path);
 await cp('static', 'dist', { recursive: true });
 await cp('node_modules/harper.js/dist/harper_wasm_bg.wasm', 'dist/harper.wasm');
 await cp('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', 'dist/ort.wasm');
