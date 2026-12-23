@@ -26,18 +26,29 @@ export const LOCAL_WORDS: Record<English, string[]> = {
 const DOUBLED_L =
   /\b((?:back|dis|im|mis|re|sub|un)?(?:barrel|bedevil|bejewel|cancel|carol|channel|chisel|counsel|cudgel|dial|drivel|duel|embowel|enamel|equal|flannel|fuel|funnel|gambol|gravel|grovel|hevel|initial|jewel|kennel|label|level|libel|marshal|marvel|model|panel|parcel|pedal|pencil|pummel|quarrel|ravel|revel|rival|shovel|shrivel|signal|snivel|snorkel|spiral|stencil|swivel|tassel|total|towel|travel|trowel|tunnel))l?(ed|ing)\b/gi;
 const NEVER_DOUBLED = /\b(?:(focus|bias)s|(gossip)p|(parallel)l|(ricochet)t)(ed|ing)\b/gi;
+const OUR =
+  /\b((?:be|dis|mis)?(?:arm|behavi|clam|col|enam|endeav|fav|flav|harb|hon|hum|lab|neighb|od|rum|sav|succ|vap))ou?r(s|ed|ing)?\b/gi;
+const ISE =
+  /\b(?!(?:a?ris|cris|denis|elis|anis|\w*(?:[aeou]is|vis|wis|pris|(?:sun|moon)ris|(?:pro|pre|de|sur|che)mis|practis|(?:er|ex|in|re|on|or|um)cis|(?:adver|exper|mor|trea|chas)tis|(?:para|merchan)dis|franchis|despis|trellis|valis))(?:e|es|ed|ing)\b)(\w{2,}i)s(e|es|ed|ing)\b/gi;
+const YSE = /\b(\w+ly)s(e|ed|ing)\b/gi;
 
 function respell(text: string, english: English): string {
-  const single = text.replaceAll(NEVER_DOUBLED, '$1$2$3$4$5');
-  if (english === 'en-US') return single.replaceAll(DOUBLED_L, '$1$2').replaceAll(/\b(worship)p(ed|ing)\b/gi, '$1$2');
-  const doubled = single.replaceAll(DOUBLED_L, '$1l$2');
+  const american = english === 'en-US';
+  const single = text.replaceAll(NEVER_DOUBLED, '$1$2$3$4$5').replaceAll(OUR, american ? '$1or$2' : '$1our$2');
+  const spelled = american || english === 'en-CA' ? single.replaceAll(ISE, '$1z$2').replaceAll(YSE, '$1z$2') : single;
+  if (american)
+    return spelled
+      .replaceAll(DOUBLED_L, '$1$2')
+      .replaceAll(/\b(worship)p(ed|ing)\b/gi, '$1$2')
+      .replaceAll(/\b(practi)s(e|es|ed|ing)\b/gi, '$1c$2');
+  const doubled = spelled.replaceAll(DOUBLED_L, '$1l$2');
   return english === 'en-CA' ? doubled : doubled.replaceAll(/\b(g)otten\b/gi, '$1ot');
 }
 
 export function inEnglish(issues: Issue[], english: English): Issue[] {
   return issues.flatMap((issue) => {
     const fixes = issue.fixes
-      .map(({ label, text }) => ({ label: respell(label, english), text: respell(text, english) }))
+      .map((fix) => (fix.text === '' ? fix : { label: respell(fix.label, english), text: respell(fix.text, english) }))
       .filter(({ text }) => text !== issue.text);
     return fixes.length > 0 ? [{ ...issue, fixes }] : [];
   });

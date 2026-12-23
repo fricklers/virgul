@@ -48,6 +48,13 @@ describe('engine', () => {
       const [issue] = (await checker.check('I have cancel the trip.', lookup)).issues;
       assert.equal(issue?.fixes[0]?.text, fix);
     }
+    const fixesIn = async (checker: Engine, text: string) =>
+      (await checker.check(text)).issues.filter(({ spelling }) => !spelling).flatMap(({ fixes }) => fixes[0]?.text);
+    assert.deepEqual(await fixesIn(engine, 'Yesterday I organise the files.'), ['organized']);
+    assert.deepEqual(await fixesIn(british, 'Yesterday I organise the files.'), ['organised']);
+    const removal = [{ start: 7, end: 14, text: '' }];
+    const [repeated] = (await british.check('I have gotten gotten better.', () => removal)).issues;
+    assert.equal(repeated?.fixes[0]?.label, 'Remove “gotten”');
     const text = 'We ate dosa and paneer for lunch.';
     const indian = new Engine(binary, 'en-IN');
     await indian.setWords(['fricklerzz']);

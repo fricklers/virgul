@@ -52,7 +52,7 @@ const invert = (form: (verb: string) => string, verbs: string[] = BASES): Map<st
   new Map(verbs.map((verb) => [form(verb), verb]));
 
 const FROM_THIRD = invert(third);
-const FROM_ING = invert(ing);
+const FROM_ING = new Map([...invert(ing), ['travelling', 'travel'], ['cancelling', 'cancel']]);
 const AMBIGUOUS_PAST = new Set(set('found left felt saw fell read put let cut set ground'));
 const FROM_PAST = new Map([...invert(past, Object.keys(IRREGULAR))].filter(([form]) => !AMBIGUOUS_PAST.has(form)));
 const DISTINCT_PARTICIPLE = new Map(
@@ -707,6 +707,7 @@ export const RULES: Rule[] = [
     [
       ['I am living here since 2019.', 'I have been living here since 2019.'],
       ['We are working on this since January.', 'We have been working on this since January.'],
+      ['I am travelling since January.', 'I have been travelling since January.'],
     ],
     ['I have been living here since 2019.', 'I am leaving, since nobody came.'],
   ),
