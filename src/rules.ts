@@ -176,6 +176,8 @@ const ID_WOULD = any([
   ...BASES.filter((verb) => verb !== 'like' && !ALSO_NOUN.includes(verb)),
   ...set('be rather say recommend appreciate better been gone seen forgotten known eaten spoken heard thought hoped'),
 ]);
+const ID_ADVERB = '(?:(?:really|also|still|just|never|probably|definitely|even|already|always)\\s+)?';
+const ID_AFTER_AND = '(?:like\\s+to|love|prefer|appreciate|rather(?!\\s+than)|been)';
 
 const PARTICIPLE = any(new Set(Object.values(IRREGULAR).map(([, , part]) => part)));
 
@@ -833,7 +835,7 @@ export const RULES: Rule[] = [
   rule(
     'id-would',
     'Use an apostrophe in "I\'d".',
-    `(?<=(?:^|[.!?,;:]\\s+|\\b(?:and|but|so|because|if|then|think|said|yes|well)\\s+)["“(]?)(?<x>id\\s+(?:(?:really|also|still|just|never|probably|definitely|even|already|always)\\s+)?(?:like(?!\\s*['"%=\\d])|${ID_WOULD}|${any(ALSO_NOUN)}(?=\\s+(?:it|them|him|her|you|the|an?|my|your|our|their)\\b)|${PARTICIPLE}(?=\\s+(?:it|them|him|her|you|me|us)\\b))\\b)`,
+    `(?<=(?:^|[.!?,;:]\\s+|\\b(?:and|but|so|because|if|then|think|said|yes|well)\\s+)["“(]?)(?:(?<!\\band\\s+["“(]?)|(?=id\\s+${ID_ADVERB}${ID_AFTER_AND}\\b))(?<x>id\\s+${ID_ADVERB}(?:like(?!\\s*['"%=\\d])|${ID_WOULD}|${any(ALSO_NOUN)}(?=\\s+(?:it|them|him|her|you|the|an?|my|your|our|their)\\b)|${PARTICIPLE}(?=\\s+(?:it|them|him|her|you|me|us)\\b))\\b)`,
     (m) => (m.groups.x.startsWith('ID') ? null : [`I'd${m.groups.x.slice(2)}`]),
     [
       ['Id like that.', "I'd like that."],
@@ -846,10 +848,14 @@ export const RULES: Rule[] = [
       ['Id already taken it.', "I'd already taken it."],
       ['Id sent it.', "I'd sent it."],
       ['Id check the file first.', "I'd check the file first."],
+      ['I am tired and id love to rest.', "I am tired and I'd love to rest."],
       ['I think id really prefer Monday.', "I think I'd really prefer Monday."],
     ],
     [
       'Id numbers are private.',
+      'Both name and id need to be unique.',
+      'The name and id have to match.',
+      'Use the name and id rather than the email.',
       'Id check failed again.',
       'Id sent to the server.',
       'If id given, use it.',

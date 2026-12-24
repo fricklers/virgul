@@ -117,6 +117,9 @@ describe('engine', () => {
       assert.equal((await engine.check(text, true)).issues[0]?.fixes[0]?.text, fix);
     const pronoun = () => [{ start: 0, end: 2, text: 'I' }];
     assert.deepEqual((await engine.check('Me and Tom went home.', false, pronoun)).issues, []);
+    assert.equal((await engine.check('Id like like that.', false)).issues[0]?.fixes[0]?.text, 'like');
+    const misread = () => [{ start: 0, end: 2, text: "I'm" }];
+    assert.deepEqual((await engine.check('Id like that.', false, misread)).issues, []);
     const agreement = () => [{ start: 4, end: 8, text: "doesn't" }];
     assert.equal((await engine.check('She dont know.', false, agreement)).issues.length, 1);
   });

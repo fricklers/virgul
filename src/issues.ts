@@ -89,3 +89,10 @@ export function withoutOverlap(...groups: Issue[][]): Issue[] {
   }
   return kept;
 }
+
+export function casualIssues(...groups: Issue[][]): Issue[] {
+  const hidden = withoutOverlap(...groups).filter((issue) => issue.strict);
+  const isInside = (issue: Issue): boolean =>
+    hidden.some((other) => other.start <= issue.start && issue.end <= other.end);
+  return withoutOverlap(...groups.map((issues) => issues.filter((issue) => !issue.strict && !isInside(issue))));
+}

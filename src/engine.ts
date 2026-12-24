@@ -2,7 +2,7 @@ import { LocalLinter, SuggestionKind, type BinaryModule, type Lint } from 'harpe
 import { DIALECTS, inEnglish, LOCAL_WORDS, type English } from './english.ts';
 import { hasForeignSpelling, hasForeignWords } from './language.ts';
 import type { ModelEdit } from './gector.ts';
-import { modelIssues, quiet, ruleIssues, withoutOverlap } from './issues.ts';
+import { casualIssues, modelIssues, quiet, ruleIssues, withoutOverlap } from './issues.ts';
 import { isStrictChange, isStrictKind } from './strict.ts';
 import { maskLongRuns, splitChunks, splitSentences, type Chunk } from './text.ts';
 import type { Fix, Issue } from './types.ts';
@@ -82,9 +82,8 @@ export class Engine {
         unchecked.push({ ...sentence, start: sentence.start + chunk.start });
         return [];
       });
-      const found = withoutOverlap(checked.rules, model, checked.harper);
-      const shown = strict ? found : found.filter((issue) => !issue.strict);
-      return shown.map((issue) => ({
+      const layers = [checked.rules, model, checked.harper];
+      return (strict ? withoutOverlap(...layers) : casualIssues(...layers)).map((issue) => ({
         ...issue,
         start: issue.start + chunk.start,
         end: issue.end + chunk.start,
