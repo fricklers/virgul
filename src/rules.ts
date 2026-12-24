@@ -169,12 +169,17 @@ const SOFT_PASSIVE: Record<string, string> = {
 
 const ALSO_NOUN = set(`
 answer build call cancel change check click contact cut design draw drive fix follow hold let look move offer open order
-pick plan play read remove repeat reply return run save schedule set share show start stop study support talk test turn
+pick plan play put read remove repeat reply return run save schedule set share show start stop study support talk test turn
 update upload use visit walk watch work
 `);
 const ID_WOULD = any([
-  ...BASES.filter((verb) => verb !== 'like' && !ALSO_NOUN.includes(verb)),
-  ...set('be rather say recommend appreciate better been gone seen forgotten known eaten spoken heard thought hoped'),
+  ...BASES.filter((verb) => !['like', 'need'].includes(verb) && !ALSO_NOUN.includes(verb)),
+  ...set('be say recommend appreciate been thought hoped'),
+  'need(?!\\s+(?:not|be)\\b)',
+  'rather(?!\\s+than\\b)',
+  `better(?=\\s+(?:not|be|${BASE})\\b|\\s*[.!?]|\\s*$)`,
+  'gone(?=\\s+\\w)',
+  '(?:seen|forgotten|known|eaten|spoken|heard)(?=\\s+(?:about|of|that|this|the|to\\s+(?:him|her|them))\\b)',
 ]);
 const ID_ADVERB = '(?:(?:really|also|still|just|never|probably|definitely|even|already|always)\\s+)?';
 const ID_AFTER_AND = '(?:like\\s+to|love|prefer|appreciate|rather(?!\\s+than)|been)';
@@ -847,6 +852,8 @@ export const RULES: Rule[] = [
       ['Id given you the answer.', "I'd given you the answer."],
       ['Id already taken it.', "I'd already taken it."],
       ['Id sent it.', "I'd sent it."],
+      ['Id better go.', "I'd better go."],
+      ['Id heard about it.', "I'd heard about it."],
       ['Id check the file first.', "I'd check the file first."],
       ['I am tired and id love to rest.', "I am tired and I'd love to rest."],
       ['I think id really prefer Monday.', "I think I'd really prefer Monday."],
@@ -855,6 +862,12 @@ export const RULES: Rule[] = [
       'Id numbers are private.',
       'Both name and id need to be unique.',
       'The name and id have to match.',
+      'In this table, id need not be unique.',
+      'For example, id rather than name is the key.',
+      'Here, id better describes the row.',
+      'If id known, use it.',
+      'Id seen in the log.',
+      'In this case, id put in the header wins.',
       'Use the name and id rather than the email.',
       'Id check failed again.',
       'Id sent to the server.',
