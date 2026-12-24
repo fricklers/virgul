@@ -26,7 +26,7 @@ const all = element('all', HTMLInputElement);
 const model = element('model', HTMLInputElement);
 const english = element('english', HTMLSelectElement);
 const status = element('status', HTMLParagraphElement);
-const websites = element('websites', HTMLElement);
+const chosen = element('chosen', HTMLDivElement);
 const noSites = element('no-sites', HTMLParagraphElement);
 const siteList = element('sites', HTMLUListElement);
 const noWords = element('no-words', HTMLParagraphElement);
@@ -89,7 +89,7 @@ async function render(): Promise<void> {
   model.checked = settings.model;
   model.disabled = host !== null && !active.checked;
   english.value = settings.english;
-  websites.hidden = settings.allSites;
+  chosen.hidden = settings.allSites;
   showList(siteList, noSites, settings.sites, (name) =>
     change(() => updateSettings(({ sites }) => ({ sites: sites.filter((other) => other !== name) }))),
   );

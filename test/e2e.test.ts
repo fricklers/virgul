@@ -223,10 +223,10 @@ describe('extension', { concurrency: 3 }, () => {
     await page.waitForTimeout(1500);
     assert.equal((await lines(cdp)).length, 1);
     const modes = await openPopup(context);
-    await modes.getByRole('combobox', { name: 'Writing here' }).selectOption('Casual');
+    await modes.getByRole('combobox', { name: 'Writing mode' }).selectOption('Casual');
     await page.bringToFront();
     await waitLines(cdp, 0);
-    await modes.getByRole('combobox', { name: 'Writing here' }).selectOption('Strict');
+    await modes.getByRole('combobox', { name: 'Writing mode' }).selectOption('Strict');
     await waitLines(cdp, 1);
     assert.deepEqual(session.outside, []);
   });
