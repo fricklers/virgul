@@ -43,10 +43,13 @@ function editDistance(from: string, to: string): number {
   return previous[to.length] ?? Infinity;
 }
 
-function isEnglishTypo({ text, fixes }: Issue): boolean {
-  if (!/^[a-z'’]+$/i.test(text)) return false;
-  const allowed = text.length >= LONG_WORD ? 2 : 1;
+export function hasCloseFix({ text, fixes }: Issue, longWord = LONG_WORD): boolean {
+  const allowed = text.length >= longWord ? 2 : 1;
   return fixes.some((fix) => editDistance(text.toLowerCase(), fix.text.toLowerCase()) <= allowed);
+}
+
+function isEnglishTypo(issue: Issue): boolean {
+  return /^[a-z'’]+$/i.test(issue.text) && hasCloseFix(issue);
 }
 
 function countWords(text: string): { total: number; foreign: number; english: number } {

@@ -1,5 +1,5 @@
 import { LocalLinter, SuggestionKind, type BinaryModule, type Lint } from 'harper.js';
-import { DIALECTS, inEnglish, LOCAL_WORDS, type English } from './english.ts';
+import { DIALECTS, inEnglish, LOCAL_WORDS, SHARED_WORDS, type English } from './english.ts';
 import { hasForeignSpelling, hasForeignWords } from './language.ts';
 import type { ModelEdit } from './gector.ts';
 import { casualIssues, modelIssues, quiet, ruleIssues, withoutOverlap } from './issues.ts';
@@ -66,7 +66,7 @@ export class Engine {
 
   async setWords(words: string[]): Promise<void> {
     await this.linter.clearWords();
-    this.words = new Set([...LOCAL_WORDS[this.english], ...words]);
+    this.words = new Set([...SHARED_WORDS, ...LOCAL_WORDS[this.english], ...words]);
     await this.linter.importWords([...this.words]);
     this.cache = new Map();
   }

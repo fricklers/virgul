@@ -1,4 +1,5 @@
 import type { ModelEdit } from './gector.ts';
+import { hasCloseFix } from './language.ts';
 import { checkRules } from './rules.ts';
 import { isStrictChange, withApostrophe } from './strict.ts';
 import type { Chunk } from './text.ts';
@@ -41,8 +42,16 @@ export function modelIssues(sentence: Chunk, edits: ModelEdit[], misspelled: Iss
   });
 }
 
-function isMidSentenceName(text: string, issue: Issue): boolean {
-  return issue.spelling && /^\p{Lu}/u.test(issue.text) && !SENTENCE_START.test(text.slice(0, issue.start));
+const NAME_PART = new Set('al da das de del della den der di dos du el la las le los van von'.split(' '));
+const NAME_LENGTH = 7;
+
+function isName(text: string, issue: Issue): boolean {
+  if (!issue.spelling) return false;
+  const before = text.slice(0, issue.start);
+  if (/^\p{Lu}/u.test(issue.text))
+    return !SENTENCE_START.test(before) || (/^[\p{L}'’-]+$/u.test(issue.text) && !hasCloseFix(issue, NAME_LENGTH));
+  if (/^l['’]\p{L}{4}/u.test(issue.text)) return true;
+  return NAME_PART.has(issue.text) && /^\s+\p{Lu}/u.test(text.slice(issue.end));
 }
 
 function isKnownInLowercase(text: string, issue: Issue, words: Set<string>): boolean {
@@ -65,7 +74,7 @@ function preferContraction(issue: Issue): Issue {
 
 export function quiet(text: string, issues: Issue[], words: Set<string>): Issue[] {
   return issues
-    .filter((issue) => !isMidSentenceName(text, issue) && !isKnownInLowercase(text, issue, words))
+    .filter((issue) => !isName(text, issue) && !isKnownInLowercase(text, issue, words))
     .map(preferContraction);
 }
 

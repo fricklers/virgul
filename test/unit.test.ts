@@ -136,6 +136,28 @@ describe('engine', () => {
       assert.deepEqual(await issuesIn(text), [], text);
   });
 
+  test('names and everyday words are not typos, but typos still are', async () => {
+    await engine.setWords([]);
+    for (const text of [
+      'Santorini was lovely in May.',
+      'We met Juan del Rio at the office.',
+      'Bring snacks, drinks, etc and arrive early.',
+      'The waiters served falafel and kombucha.',
+    ])
+      assert.deepEqual(await issuesIn(text), [], text);
+    for (const [text, wrong] of [
+      ['Tomorow we leave.', 'Tomorow'],
+      ['Wensday works for me.', 'Wensday'],
+      ['Definately a good idea.', 'Definately'],
+      ['I like del food.', 'del'],
+    ] as const)
+      assert.deepEqual(
+        (await issuesIn(text)).filter(({ spelling }) => spelling).map((issue) => issue.text),
+        [wrong],
+        text,
+      );
+  });
+
   test('offsets match the text across paragraphs and emoji', async () => {
     const text = 'Hello there.\n\n😀😀 This is an test.\n\nMerhaba, yarın görüşürüz.\n\nShe dont know.';
     const issues = await issuesIn(text);
@@ -355,6 +377,11 @@ describe('rules', () => {
       'i am working ',
       'id really ',
       'the list of items ',
+      'what you are doing ',
+      'i have seen him ',
+      'i was tired and id ',
+      'they enjoy to ',
+      'in monday ',
     ]) {
       const text = unit.repeat(Math.ceil(MAX_TEXT / unit.length)).slice(0, MAX_TEXT);
       const start = performance.now();

@@ -173,9 +173,11 @@ pick plan play put read remove repeat reply return run save schedule set share s
 update upload use visit walk watch work
 `);
 const ID_WOULD = any([
-  ...BASES.filter((verb) => !['like', 'need'].includes(verb) && !ALSO_NOUN.includes(verb)),
+  ...BASES.filter((verb) => !['like', 'need', 'let', 'come'].includes(verb) && !ALSO_NOUN.includes(verb)),
   ...set('be say recommend appreciate been thought hoped'),
   'need(?!\\s+(?:not|be)\\b)',
+  `let(?!\\s+us\\s+${BASE}\\b)`,
+  'come(?!\\s+(?:first|last|before|after)\\b)',
   'rather(?!\\s+than\\b)',
   `better(?=\\s+(?:not|be|${BASE})\\b|\\s*[.!?]|\\s*$)`,
   'gone(?=\\s+\\w)',
@@ -183,8 +185,17 @@ const ID_WOULD = any([
 ]);
 const ID_ADVERB = '(?:(?:really|also|still|just|never|probably|definitely|even|already|always)\\s+)?';
 const ID_AFTER_AND = '(?:like\\s+to|love|prefer|appreciate|rather(?!\\s+than)|been)';
+const ID_LIKE =
+  'like(?!\\s*[\'"%=\\d])(?!\\s+(?:the|this|that|these|those|an?|any|every|all|my|our)\\s+(?:\\w+\\s+)?(?:is|are|was|were|has|must|can|should|will)\\b)';
+const PERSONAL = '(?:i|we|they|you|he|she|it)';
+const TOLD_BEFORE_AND = `${CLAUSE}(?:(?:(?:i|we|you|he|she)(?:'m|'re|'s|\\s+(?:am|is|are|was|were|feel|felt|got))\\s+(?:(?:very|so|really|too|pretty|quite|not|already|still)\\s+)?(?!(?:the|an?|my|your|name|email|type|key|not)\\b)\\w+)|it(?:'s|\\s+(?:is|was|got))\\s+(?:(?:very|so|really|too|pretty|quite|getting)\\s+)?(?:late|early|cold|hot|warm|dark|raining|fun|nice|great|lovely|good|bad)|i\\s+(?:\\w+\\s+){1,5}(?:it|him|them|there|here|home|now|today|tomorrow|yesterday)),?\\s+and\\s+`;
 
 const PARTICIPLE = any(new Set(Object.values(IRREGULAR).map(([, , part]) => part)));
+
+const HELPER = `(?:am|(?:is|are|was|were|could|would|should)(?:n't)?|can(?:'t)?|will|won't|don't|doesn't|didn't|(?:do|does|did)(?=\\s+not\\b)|(?:have|has)(?:n't)?(?=\\s+(?:been|${PARTICIPLE}|\\w+ed)\\b))`;
+const PLANNED = `(?:meeting|appointment|party|event|deadline|class|exam|interview|flight|lunch|dinner|launch|demo|workshop|lesson|match|game|concert|birthday|delivery|(?:the|an?|our|my|your|this|next)\\s+call)s?`;
+const WEEKDAY = '(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
+const PLAIN_OBJECT = `(?:\\s+(?!(?:i|we|they|he|she|who|that|which|what|how|where|when|why|because|if|since|until|till|from|of|by|than|as|or|and|but|so|due|did|was|were|had|is|are|has|have|\\w+ed|${PAST}|${PARTICIPLE})\\b)\\w+){0,5}`;
 
 const lower = (value: string): string => value.toLowerCase();
 const pick = (table: Record<string, string>, key: string): string[] | null => {
@@ -786,6 +797,109 @@ export const RULES: Rule[] = [
     true,
   ),
   rule(
+    'question-inversion',
+    'Put the helper verb before the subject in a question.',
+    `${START}(?<x>(?<w>(?:how(?:\\s+(?:long|often|far|old|much|many\\s+\\w+))?|why|where|what(?:\\s+time)?|who|when(?=\\s+\\w+\\s+(?:am|is|are|was|were)\\s+${ING}(?:\\s+\\w+)?\\s*\\?)))\\s+(?<s>${PERSONAL}|(?:my|your|his|her|our|their)\\s+\\w+)(?:\\s+(?<a>${HELPER})|(?<b>'m|'re)))(?!['\\w])(?=(?![^?\\n]*\\b(?:is|are|was|were|does|did|can|could|will|would|should|has|had|matters?|means?|makes?|depends?)\\b)[^.,;:!?\\n]{0,60}\\?)`,
+    (m) => {
+      const { w, s, a, b } = m.groups;
+      const helper = a || (lower(b) === "'m" ? 'am' : 'are');
+      return [`${w} ${lower(helper)} ${lower(s) === 'i' ? 'I' : s}`];
+    },
+    [
+      ['What you are doing?', 'What are you doing?'],
+      ['Where I can find it?', 'Where can I find it?'],
+      ["Why you're so late?", 'Why are you so late?'],
+      ['How long you have been here?', 'How long have you been here?'],
+      ['What your brother is doing?', 'What is your brother doing?'],
+      ['Who you are?', 'Who are you?'],
+      ['What you will do tomorrow?', 'What will you do tomorrow?'],
+      ["Why i can't log in?", "Why can't I log in?"],
+      ['Why you did not come?', 'Why did you not come?'],
+      ['When you are coming?', 'When are you coming?'],
+    ],
+    [
+      'What are you doing?',
+      'What you are doing is wrong?',
+      'What you are doing matters.',
+      'You know what you are doing?',
+      'What you will need: two eggs?',
+      'What your team can do is unclear?',
+      'Where you have a choice, take it?',
+      'When you are free?',
+    ],
+    true,
+  ),
+  rule(
+    'perfect-past-time',
+    'Use the simple past with a finished time.',
+    `(?<=${CLAUSE}(?:i|we|they|you|he|she|it))(?<x>(?:'ve|\\s+(?:have|has))\\s+(?<v>been|${PARTICIPLE}|\\w{2,}ed))(?=${PLAIN_OBJECT}\\s+(?<!\\b(?:the|this|these|over|in|during|for|within|since|until|till|from|by|of|than|before|after)\\s+)(?:yesterday(?:\\s+(?:morning|afternoon|evening))?|last\\s+(?:week|weekend|month|year|night|summer|winter|${WEEKDAY})|(?:\\d+|two|three|four|five|six|a\\s+few)\\s+(?:minutes|hours|days|weeks|months|years)\\s+ago)(?:\\s*[.,!?;:)]|\\s*$|\\s+(?:and|but|because|so|when|at|in|with)\\b))`,
+    (m) => {
+      const verb = lower(m.groups.v);
+      const subject = lower(m.input.slice(0, m.index).match(/\w+$/)?.[0] ?? '');
+      if (verb === 'been') return [HAVE[subject] === 'has' || subject === 'i' ? ' was' : ' were'];
+      return [
+        ` ${DISTINCT_PARTICIPLE.get(verb) ?? { gotten: 'got', shown: 'showed', run: 'ran', come: 'came', become: 'became' }[verb] ?? verb}`,
+      ];
+    },
+    [
+      ['I have seen him yesterday.', 'I saw him yesterday.'],
+      ["We've sent the invoice last week.", 'We sent the invoice last week.'],
+      ['She has finished the report two days ago.', 'She finished the report two days ago.'],
+      ['I have been there last year.', 'I was there last year.'],
+      ['They have come home last night.', 'They came home last night.'],
+    ],
+    [
+      'I saw him yesterday.',
+      'I have finished the report you sent yesterday.',
+      'I have read what he wrote yesterday.',
+      'We have fixed the bug reported last week.',
+      'I have worked here for the last year.',
+      'I have worked here the last year.',
+      "I have read yesterday's news.",
+      'I have finished the report from yesterday.',
+      'I have been here since last week.',
+      'I have needed it since two years ago.',
+    ],
+    true,
+  ),
+  rule(
+    'enjoy-to',
+    'Use the -ing form after this verb.',
+    `(?<=${CLAUSE}(?:${PERSONAL}|(?:my|your|his|her|our|their|the)\\s+\\w+|people|children|everyone)\\s+(?:(?:really|always|also|often|usually|both|all|would|will|don't|doesn't|didn't|do\\s+not|does\\s+not|did\\s+not)\\s+)?(?:enjoy|enjoys|enjoyed|dislike|dislikes|disliked|avoid|avoids|avoided|(?:don't|doesn't|wouldn't)\\s+mind|can't\\s+help)\\s+)(?<x>to\\s+(?<v>${BASE}))\\b(?!-)`,
+    (m) => [ing(lower(m.groups.v))],
+    [
+      ['They enjoy to swim.', 'They enjoy swimming.'],
+      ['My sister enjoys to read at night.', 'My sister enjoys reading at night.'],
+      ['I avoid to call him.', 'I avoid calling him.'],
+      ["I don't mind to wait.", "I don't mind waiting."],
+    ],
+    ['They enjoy swimming.', 'It is music I enjoy to sleep.', 'What should I avoid to save money?'],
+  ),
+  rule(
+    'in-weekday',
+    'Use "on" with a day of the week.',
+    `(?:${CLAUSE}|(?<=\\b(?:${PLANNED}(?:\\s+(?:is|are|was|were|will\\s+be))?|meet|met|see\\s+(?:you|him|her|them)|saw\\s+(?:you|him|her|them)|talk|speak|arrive|arrives|arrived|leave|leaves|left|starts?|started|begins?|opens?|closes?|works?|worked)\\s+))(?<x>\\bin)(?=\\s+${WEEKDAY}s?(?:\\s+(?:morning|afternoon|evening|night)s?)?(?:\\s*[.,!?;:)]|\\s*$|\\s+(?:and|but|because|at|with|we|i|you|he|she|they|it|to|for)\\b))`,
+    () => ['on'],
+    [
+      ['We have a meeting in Monday.', 'We have a meeting on Monday.'],
+      ['In Friday we eat out.', 'On Friday we eat out.'],
+      ['See you in Friday.', 'See you on Friday.'],
+      ['The deadline is in Wednesday.', 'The deadline is on Wednesday.'],
+      ['The shop opens in Saturday morning.', 'The shop opens on Saturday morning.'],
+    ],
+    [
+      'We have a meeting on Monday.',
+      "It came up in Monday's meeting.",
+      'We sat in Friday traffic.',
+      'She will be in Monday.',
+      'I will check in Monday.',
+      'Please turn it in Friday.',
+      'He taught in Sunday school.',
+      'A storm rolled in Saturday night.',
+      'Fans tuned in Sunday.',
+    ],
+  ),
+  rule(
     'profession-article',
     'Add "a" or "an" before a job title.',
     `\\b(?<=\\b(?:i\\s+am|i'm|he\\s+is|he's|she\\s+is|she's|i\\s+was|he\\s+was|she\\s+was|work(?:s|ed|ing)?\\s+as|became)\\s+)(?<x>(?=(?<n>${ROLE})\\b(?!\\s*(?:-|of\\b|at\\s+heart|and\\s+\\w+\\s+of|for\\s+life|\\w+er\\b))))`,
@@ -840,7 +954,7 @@ export const RULES: Rule[] = [
   rule(
     'id-would',
     'Use an apostrophe in "I\'d".',
-    `(?<=(?:^|[.!?,;:]\\s+|\\b(?:and|but|so|because|if|then|think|said|yes|well)\\s+)["“(]?)(?:(?<!\\band\\s+["“(]?)|(?=id\\s+${ID_ADVERB}${ID_AFTER_AND}\\b))(?<x>id\\s+${ID_ADVERB}(?:like(?!\\s*['"%=\\d])|${ID_WOULD}|${any(ALSO_NOUN)}(?=\\s+(?:it|them|him|her|you|the|an?|my|your|our|their)\\b)|${PARTICIPLE}(?=\\s+(?:it|them|him|her|you|me|us)\\b))\\b)`,
+    `(?<=(?:^|[.!?,;:]\\s+|\\b(?:and|but|so|because|if|then|think|said|yes|well)\\s+)["“(]?)(?:(?<!\\band\\s+["“(]?)|(?<=${TOLD_BEFORE_AND})|(?=id\\s+${ID_ADVERB}${ID_AFTER_AND}\\b))(?<x>id\\s+${ID_ADVERB}(?:${ID_LIKE}|${ID_WOULD}|${any(ALSO_NOUN)}(?=\\s+(?:it|them|him|her|you|the|an?|my|your|our|their)\\b)|(?!let\\b)${PARTICIPLE}(?=\\s+(?:it|them|him|her|you|me|us)\\b))\\b)`,
     (m) => (m.groups.x.startsWith('ID') ? null : [`I'd${m.groups.x.slice(2)}`]),
     [
       ['Id like that.', "I'd like that."],
@@ -856,6 +970,10 @@ export const RULES: Rule[] = [
       ['Id heard about it.', "I'd heard about it."],
       ['Id check the file first.', "I'd check the file first."],
       ['I am tired and id love to rest.', "I am tired and I'd love to rest."],
+      ['I was tired and id have to leave.', "I was tired and I'd have to leave."],
+      ['I looked at it and id need more time.', "I looked at it and I'd need more time."],
+      ['Id like the blue one.', "I'd like the blue one."],
+      ['Id let us down.', "I'd let us down."],
       ['I think id really prefer Monday.', "I think I'd really prefer Monday."],
     ],
     [
@@ -868,6 +986,13 @@ export const RULES: Rule[] = [
       'If id known, use it.',
       'Id seen in the log.',
       'In this case, id put in the header wins.',
+      'In this query, id like the others is indexed.',
+      'In short, id let us join the tables.',
+      'I checked that name and id have to match.',
+      'We know the name and id need to be unique.',
+      'It is the name and id have to match.',
+      'It is unique and id have to match.',
+      'We store it and id have to match.',
       'Use the name and id rather than the email.',
       'Id check failed again.',
       'Id sent to the server.',

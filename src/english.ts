@@ -11,6 +11,21 @@ export const DIALECTS: Record<English, Dialect> = {
   'en-IN': Dialect.Indian,
 };
 
+export const SHARED_WORDS = `
+etc afterwards analyses waiters consortiums sizeable storyline dodgy eco vitro avant garde trilingual neurotypical
+compostable bikeable photovoltaics telehealth flexitarian
+wifi webpage webpages ebook ebooks ecommerce edtech navbar fullstack moodboard moodboards lookbook lookbooks spellchecker
+lorem ipsum ebike ebikes escooter glamping cringey jacuzzi zumba pilates jiu jitsu padel bouldering sudoku kaizen ikigai
+kawaii otaku
+sashimi mochi bento udon soba izakaya bibimbap bulgogi banh rendang goreng laksa sambal tikka paneer biryani falafel
+tahini shawarma halloumi labneh shakshuka souvlaki lasagne carbonara bolognese gelato macchiato parmesan burrata focaccia
+panini bruschetta chipotle mezcal churros empanada empanadas ceviche arepa arepas macaron macarons foie charcuterie
+sommelier boulangerie stroopwafel stroopwafels hygge fika kombucha acai aioli mañana
+favelas
+`
+  .trim()
+  .split(/\s+/);
+
 export const LOCAL_WORDS: Record<English, string[]> = {
   'en-US': [],
   'en-GB': ['uni', 'bloke', 'blokes', 'biro', 'biros'],

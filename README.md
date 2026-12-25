@@ -23,9 +23,9 @@ Point at or click underlined text to see fixes. Red is spelling, blue is everyth
 
 virgül only runs on the websites you choose. Gmail, Google Docs and Notion (`app.notion.com`) are on from the start, and you can remove them. To add a site, open it and switch on "Check ..." in the popup. Chrome asks once for access to that site, and open tabs work right away, except a Google Doc, which needs a reload. "Check all websites" is off by default. While it is on, switching a site off makes it an exception, and the site stays off after you switch "Check all websites" off. A form embedded from another site is only checked if that site is switched on too.
 
-"Writing mode" in the popup sets how strict virgül is on the site you are on. **Casual** leaves chat language alone: "gonna", "tbh", "dont", a lowercase "i", "less people", "Me and Tom went" and questions like "How it works?". It still flags typos, wrong words and broken agreement. **Strict** flags those too, along with style points such as a missing Oxford comma. Google Docs and Notion start as Strict (`STRICT_SITES` in `src/sites.ts`), every other site as Casual, and virgül remembers what you choose. What only Strict flags is decided in `src/strict.ts`, and by the last argument of a rule in `src/rules.ts`.
+"Writing mode" in the popup sets how strict virgül is on the site you are on. **Casual** leaves chat language alone: "gonna", "tbh", "dont", a lowercase "i", "less people", "Me and Tom went", "I have seen him yesterday" and questions like "How it works?" and "What you are doing?". It still flags typos, wrong words and broken agreement. **Strict** flags those too, along with style points such as a missing Oxford comma. Google Docs and Notion start as Strict (`STRICT_SITES` in `src/sites.ts`), every other site as Casual, and virgül remembers what you choose. What only Strict flags is decided in `src/strict.ts`, and by the last argument of a rule in `src/rules.ts`.
 
-"English" in the popup switches between American, British, Australian, Canadian and Indian spelling. Until you choose one, virgül uses the first of these in your browser's language list, or American if there is none. A few everyday regional words that Harper does not know, such as "toonie" and "paneer", are listed in `src/english.ts`.
+"English" in the popup switches between American, British, Australian, Canadian and Indian spelling. Until you choose one, virgül uses the first of these in your browser's language list, or American if there is none. Everyday words that Harper does not know, such as "webpage", "falafel" and the Canadian "toonie", are listed in `src/english.ts`.
 
 The starting list is `DEFAULT_SITES` in `src/sites.ts`, and each entry also needs a line under `host_permissions` in `static/manifest.json`.
 
@@ -33,7 +33,7 @@ Suggestions come from three places. Where two flag the same words, the first in 
 
 1. **Rules** (`src/rules.ts`): common mistakes that follow a pattern. Each rule carries its own examples, and the tests run them.
 2. **Grammar model** (`src/gector.ts`): mistakes that depend on the whole sentence.
-3. **Harper**: spelling and basic grammar. Unknown capitalized words in the middle of a sentence are treated as names and not flagged.
+3. **Harper**: spelling and basic grammar. Unknown capitalized words in the middle of a sentence are treated as names and not flagged. At the start of a sentence that only happens when no known word comes close.
 
 In rich text, nothing is suggested inside code or across an image, a mention, a line break or the edge of a link, because the fix would remove it.
 
