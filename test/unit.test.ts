@@ -1,6 +1,6 @@
-import { readSettings } from '../src/settings.ts';
+import { readSettings, type Settings } from '../src/settings.ts';
 import { fromRaw, pickWindow, placeGroups, toRaw, toReadable } from '../src/docs-text.ts';
-import { ALL_SITES, DEFAULT_SITES, isOn, originsOf, switchSite } from '../src/sites.ts';
+import { ALL_SITES, DEFAULT_SITES, isOn, originsOf, switchAll, switchSite } from '../src/sites.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { before, describe, test } from 'node:test';
@@ -16,7 +16,7 @@ Object.defineProperty(navigator, 'languages', { value: ['en-US'] });
 
 describe('engine', () => {
   let engine: Engine;
-  const issuesIn = async (text: string): Promise<Issue[]> => (await engine.check(text)).issues;
+  const issuesIn = async (text: string): Promise<Issue[]> => (await engine.check(text, true)).issues;
   before(() => {
     engine = new Engine(binary, 'en-US');
   });
@@ -43,28 +43,85 @@ describe('engine', () => {
       [engine, 'The color is nice.', 'The colour is nice.', 'canceled'],
       [british, 'The colour is nice.', 'The color is nice.', 'cancelled'],
     ] as const) {
-      assert.deepEqual((await checker.check(right)).issues, []);
-      assert.equal((await checker.check(wrong)).issues.length, 1);
-      const [issue] = (await checker.check('I have cancel the trip.', lookup)).issues;
+      assert.deepEqual((await checker.check(right, true)).issues, []);
+      assert.equal((await checker.check(wrong, true)).issues.length, 1);
+      const [issue] = (await checker.check('I have cancel the trip.', true, lookup)).issues;
       assert.equal(issue?.fixes[0]?.text, fix);
     }
     const fixesIn = async (checker: Engine, text: string) =>
-      (await checker.check(text)).issues.filter(({ spelling }) => !spelling).flatMap(({ fixes }) => fixes[0]?.text);
+      (await checker.check(text, true)).issues
+        .filter(({ spelling }) => !spelling)
+        .flatMap(({ fixes }) => fixes[0]?.text);
     assert.deepEqual(await fixesIn(engine, 'Yesterday I organise the files.'), ['organized']);
     assert.deepEqual(await fixesIn(british, 'Yesterday I organise the files.'), ['organised']);
     const removal = [{ start: 7, end: 14, text: '' }];
-    const [repeated] = (await british.check('I have gotten gotten better.', () => removal)).issues;
+    const [repeated] = (await british.check('I have gotten gotten better.', true, () => removal)).issues;
     assert.equal(repeated?.fixes[0]?.label, 'Remove “gotten”');
     await british.setWords(['reno']);
-    assert.deepEqual((await british.check('I wrote about the reno with a biro.')).issues, []);
-    assert.equal((await british.check('We left. biro ink is blue.')).issues[0]?.fixes[0]?.text, 'Biro');
+    assert.deepEqual((await british.check('I wrote about the reno with a biro.', true)).issues, []);
+    assert.equal((await british.check('We left. biro ink is blue.', true)).issues[0]?.fixes[0]?.text, 'Biro');
     const text = 'We ate dosa and paneer for lunch.';
     const indian = new Engine(binary, 'en-IN');
     await indian.setWords(['fricklerzz']);
-    assert.deepEqual((await indian.check(`${text} We met at fricklerzz.`)).issues, []);
+    assert.deepEqual((await indian.check(`${text} We met at fricklerzz.`, true)).issues, []);
     assert.equal((await issuesIn(text)).length, 2);
     assert.equal(browserEnglish(['nl-NL', 'en-GB', 'en-US']), 'en-GB');
     assert.equal(browserEnglish(['tr', 'en']), 'en-US');
+  });
+
+  test('casual leaves chat language alone and strict flags it', async () => {
+    const flagged = async (text: string, strict: boolean): Promise<string[]> =>
+      (await engine.check(text, strict)).issues.map((issue) => issue.text);
+    for (const [text, strict] of [
+      ['I dont know.', ['dont']],
+      ['We are gonna be late.', ['gonna']],
+      ['It works for me tbh.', ['tbh']],
+      ['Maybe i can come.', ['i']],
+      ['We need eggs, milk and bread.', ['milk']],
+      ['Me and him went home.', ['Me and him']],
+      ['Me and Tom went home.', ['Me and Tom']],
+      ['I wont go.', ['wont']],
+      ['They werent there.', ['werent']],
+      ['They arent here.', ['arent']],
+      ['Itll be fine.', ['Itll']],
+      ['There are less bugs now.', ['less']],
+      ['How it works?', ['How it works']],
+      ['The food was very good.', ['very good']],
+      ['Wait.. I will check.', []],
+      ['Wait... I will check.', []],
+    ] as const) {
+      assert.deepEqual(await flagged(text, true), strict, text);
+      assert.deepEqual(await flagged(text, false), [], text);
+    }
+    for (const [text, wrong] of [
+      ['Can you send me teh file?', 'teh'],
+      ['Your welcome to join us.', 'Your'],
+      ['Lets go to the park.', 'Lets'],
+      ["It has it's own room.", "it's"],
+      ['There is many people here.', 'is'],
+    ] as const)
+      assert.deepEqual(await flagged(text, false), [wrong], text);
+    const lookup = () => [
+      { start: 0, end: 6, text: "I don't" },
+      { start: 12, end: 15, text: 'were' },
+    ];
+    const [only, ...rest] = (await engine.check('i dont know was it is.', false, lookup)).issues;
+    assert.deepEqual([only?.text, rest], ['was', []]);
+    for (const [text, fix] of [
+      ['I wont go.', "won't"],
+      ['They werent there.', "weren't"],
+      ['I aint going.', "ain't"],
+      ['Im late.', "I'm"],
+      ['Itll be fine.', "It'll"],
+    ] as const)
+      assert.equal((await engine.check(text, true)).issues[0]?.fixes[0]?.text, fix);
+    const pronoun = () => [{ start: 0, end: 2, text: 'I' }];
+    assert.deepEqual((await engine.check('Me and Tom went home.', false, pronoun)).issues, []);
+    assert.equal((await engine.check('Id like like that.', false)).issues[0]?.fixes[0]?.text, 'like');
+    const misread = () => [{ start: 0, end: 2, text: "I'm" }];
+    assert.deepEqual((await engine.check('Id like that.', false, misread)).issues, []);
+    const agreement = () => [{ start: 4, end: 8, text: "doesn't" }];
+    assert.equal((await engine.check('She dont know.', false, agreement)).issues.length, 1);
   });
 
   test('leaves correct English and other languages alone', async () => {
@@ -140,11 +197,12 @@ test('switchSite edits the list that is in use', () => {
     sites: ['a.com'],
     allSites: false,
     offHosts: ['b.com'],
+    strictSites: [],
     model: true,
     english: 'en-US' as const,
   };
-  assert.deepEqual(switchSite(settings, 'c.com', true), { sites: ['a.com', 'c.com'] });
-  assert.deepEqual(switchSite(settings, 'a.com', true), { sites: ['a.com'] });
+  assert.deepEqual(switchSite(settings, 'c.com', true), { sites: ['a.com', 'c.com'], offHosts: ['b.com'] });
+  assert.deepEqual(switchSite(settings, 'a.com', true), { sites: ['a.com'], offHosts: ['b.com'] });
   assert.deepEqual(switchSite(settings, 'a.com', false), { sites: [] });
   const everywhere = { ...settings, allSites: true };
   assert.deepEqual(switchSite(everywhere, 'c.com', false), { offHosts: ['b.com', 'c.com'] });
@@ -153,6 +211,15 @@ test('switchSite edits the list that is in use', () => {
     [isOn(settings, 'a.com'), isOn(settings, 'c.com'), isOn(everywhere, 'c.com'), isOn(everywhere, 'b.com')],
     [true, false, true, false],
   );
+  const after = (...steps: ((latest: Settings) => Partial<Settings>)[]): string[] =>
+    steps.reduce<Settings>((latest, step) => ({ ...latest, ...step(latest) }), settings).sites;
+  const all = (on: boolean) => (latest: Settings) => switchAll(latest, on);
+  const a = (on: boolean) => (latest: Settings) => switchSite(latest, 'a.com', on);
+  assert.deepEqual(after(all(true), all(false)), ['a.com']);
+  assert.deepEqual(after(all(true), a(false), all(false)), []);
+  assert.deepEqual(after(all(true), a(false), a(true), all(false)), ['a.com']);
+  assert.deepEqual(after(all(true), a(false), all(false), a(true), all(true), all(false)), ['a.com']);
+  assert.deepEqual(switchAll({ ...settings, offHosts: ['a.com'] }, false), { allSites: false });
 });
 
 test('sites switched off before the website list existed stay off', async (t) => {
@@ -286,6 +353,7 @@ describe('rules', () => {
       'will when i ',
       'there is many ',
       'i am working ',
+      'id really ',
       'the list of items ',
     ]) {
       const text = unit.repeat(Math.ceil(MAX_TEXT / unit.length)).slice(0, MAX_TEXT);

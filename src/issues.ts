@@ -1,5 +1,6 @@
 import type { ModelEdit } from './gector.ts';
 import { checkRules } from './rules.ts';
+import { isStrictChange, withApostrophe } from './strict.ts';
 import type { Chunk } from './text.ts';
 import type { Issue } from './types.ts';
 
@@ -10,7 +11,7 @@ export function fixLabel(original: string, replacement: string): string {
 }
 
 export function ruleIssues(text: string): Issue[] {
-  return checkRules(text).map(({ start, end, message, fixes }) => {
+  return checkRules(text).map(({ start, end, message, strict, fixes }) => {
     const original = text.slice(start, end);
     return {
       start,
@@ -18,6 +19,7 @@ export function ruleIssues(text: string): Issue[] {
       text: original,
       message,
       spelling: false,
+      strict: strict || isStrictChange(original, fixes[0]),
       fixes: fixes.map((value) => ({ label: fixLabel(original, value), text: value })),
     };
   });
@@ -32,7 +34,10 @@ export function modelIssues(sentence: Chunk, edits: ModelEdit[], misspelled: Iss
     if (typo && !/['’]/.test(text)) return [];
     const label = fixLabel(original, text);
     const message = text === '' ? 'This word looks unnecessary here.' : `Did you mean "${label}"?`;
-    return [{ start: from, end: to, text: original, message, spelling: false, model: true, fixes: [{ label, text }] }];
+    const strict = isStrictChange(original, text);
+    return [
+      { start: from, end: to, text: original, message, spelling: false, model: true, strict, fixes: [{ label, text }] },
+    ];
   });
 }
 
@@ -49,10 +54,13 @@ function isKnownInLowercase(text: string, issue: Issue, words: Set<string>): boo
 }
 
 function preferContraction(issue: Issue): Issue {
+  const known = withApostrophe(issue.text);
+  if (known) return { ...issue, strict: true, fixes: [{ label: known, text: known }] };
   if (!issue.spelling) return issue;
   const bare = (value: string): string => value.toLowerCase().replaceAll(/['’]/g, '');
   const contraction = issue.fixes.find((fix) => /['’]/.test(fix.text) && bare(fix.text) === issue.text.toLowerCase());
-  return contraction ? { ...issue, fixes: [contraction] } : issue;
+  if (!contraction) return issue;
+  return { ...issue, strict: isStrictChange(issue.text, contraction.text), fixes: [contraction] };
 }
 
 export function quiet(text: string, issues: Issue[], words: Set<string>): Issue[] {
@@ -80,4 +88,11 @@ export function withoutOverlap(...groups: Issue[][]): Issue[] {
     if (!next || next.start >= issue.end) kept.splice(index, 0, issue);
   }
   return kept;
+}
+
+export function casualIssues(...groups: Issue[][]): Issue[] {
+  const hidden = withoutOverlap(...groups).filter((issue) => issue.strict);
+  const isInside = (issue: Issue): boolean =>
+    hidden.some((other) => other.start <= issue.start && issue.end <= other.end);
+  return withoutOverlap(...groups.map((issues) => issues.filter((issue) => !issue.strict && !isInside(issue))));
 }

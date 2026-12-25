@@ -1,5 +1,5 @@
 import { DOCS_FRAME, HELLO, READY, type PageRequest, type PageResponse } from './docs-protocol.ts';
-import { fromRaw, pickWindow, placeGroups, toRaw, toReadable } from './docs-text.ts';
+import { FILLER, fromRaw, pickWindow, placeGroups, toRaw, toReadable } from './docs-text.ts';
 import { registerCanvas, type Canvas, type Snapshot } from './field.ts';
 import type { Span } from './types.ts';
 
@@ -14,20 +14,27 @@ type Query = { type: 'read'; fresh: boolean } | Omit<Extract<PageRequest, { type
 type Run = { box: Element; start: number; label: string; font: string };
 
 const EDITOR = '.kix-appview-editor';
-const PAGES = '.kix-rotatingtilemanager-content';
 const MODE = '#docs-toolbar-mode-switcher';
-const TILE = '.kix-canvas-tile-content svg';
+const TILE_CONTENT = '.kix-canvas-tile-content';
+const TILE = `${TILE_CONTENT} svg`;
+const DRAWN = ['aria-label', 'data-font-css', 'x', 'y', 'width', 'height', 'transform'];
 const POLL = 400;
 const TIMEOUT = 4_000;
 const CODE_FONT = /mono|courier|consolas|menlo|source code/i;
 
 const EMPTY: Snapshot = { text: '', segments: [] };
+const isTile = (node: Node): boolean =>
+  node instanceof Element && (node.closest(TILE_CONTENT) ?? node.querySelector(TILE_CONTENT)) !== null;
+const touchesTile = ({ target, addedNodes, removedNodes }: MutationRecord): boolean =>
+  (target instanceof Element && target.closest(TILE_CONTENT) !== null) || [...addedNodes, ...removedNodes].some(isTile);
 const plain = (text: string): string => text.replaceAll('\u00a0', ' ');
 
 class DocsCanvas implements Canvas {
   private readonly waiting = new Map<number, (response: PageResponse) => void>();
   private readonly pen = document.createElement('canvas').getContext('2d');
-  private readonly tiles = new MutationObserver(() => void this.read());
+  private readonly tiles = new MutationObserver((changes) => {
+    if (changes.some(touchesTile)) this.redraw();
+  });
   private port: MessagePort | null = null;
   private field: HTMLElement | null = null;
   private frameDocument: Document | null = null;
@@ -42,6 +49,8 @@ class DocsCanvas implements Canvas {
   private state = '';
   private current = EMPTY;
   private runs: Run[] | null = null;
+  private stale = true;
+  private view = '';
 
   constructor(
     private readonly events: DocsEvents,
@@ -52,6 +61,7 @@ class DocsCanvas implements Canvas {
     document.addEventListener(READY, () => this.connect(), { signal: this.signal });
     this.connect();
     const timer = setInterval(() => this.tick(), POLL);
+    document.fonts.addEventListener('loadingdone', () => this.redraw(), { signal: this.signal });
     window.addEventListener('blur', () => setTimeout(() => this.tick()), { signal: this.signal });
     this.signal.addEventListener('abort', () => {
       clearInterval(timer);
@@ -78,6 +88,8 @@ class DocsCanvas implements Canvas {
     this.breaks = [];
     this.current = EMPTY;
     this.runs = null;
+    this.stale = true;
+    this.view = '';
   }
 
   snapshot(): Snapshot {
@@ -87,12 +99,10 @@ class DocsCanvas implements Canvas {
   boxes(start: number, end: number): DOMRect[] {
     const from = toRaw(this.breaks, start);
     const to = toRaw(this.breaks, end);
-    this.runs ??= this.layout();
     const found = new Map<string, DOMRect>();
-    for (const run of this.runs) {
+    for (const run of this.editableRuns(from, to)) {
       const first = Math.max(from, run.start);
       const last = Math.min(to, run.start + run.label.length);
-      if (first >= last || !run.box.isConnected || CODE_FONT.test(run.font)) continue;
       const box = run.box.getBoundingClientRect();
       const left = box.width * this.share(run, first - run.start);
       const right = box.width * this.share(run, last - run.start);
@@ -112,9 +122,38 @@ class DocsCanvas implements Canvas {
       from -= 1;
       text = before;
     }
+    this.runs = null;
+    if (this.editableRuns(from - this.window.start, to - this.window.start).length === 0) return false;
     const response = await this.ask({ type: 'replace', start: from, end: to, before: this.raw, replacement: text });
     await this.read();
     return response.type === 'replaced' && response.done;
+  }
+
+  private editableRuns(from: number, to: number): Run[] {
+    this.runs ??= this.layout();
+    const runs = this.runs.filter(
+      ({ box, start, label }) => box.isConnected && start < to && from < start + label.length,
+    );
+    if (runs.some(({ font }) => CODE_FONT.test(font))) return [];
+    for (let at = from; at < to; at++) {
+      const known = runs.some(({ start, label }) => start <= at && at < start + label.length);
+      if (!known && !FILLER.test(this.raw[this.window.start + at] ?? '')) return [];
+    }
+    return runs;
+  }
+
+  private redraw(): void {
+    this.stale = true;
+    void this.read();
+  }
+
+  private viewOf(): string {
+    return [...(this.field?.querySelectorAll(TILE) ?? [])]
+      .map((tile) => {
+        const { left, top, width, height } = tile.getBoundingClientRect();
+        return [left, top, width, height].join();
+      })
+      .join(' ');
   }
 
   private connect(): void {
@@ -159,7 +198,7 @@ class DocsCanvas implements Canvas {
       this.field = field;
       registerCanvas(field, this);
       this.tiles.disconnect();
-      this.tiles.observe(field.querySelector(PAGES) ?? field, { childList: true, subtree: true });
+      this.tiles.observe(field, { childList: true, subtree: true, attributeFilter: DRAWN });
     }
     const inner = frame.contentDocument;
     if (!inner || inner === this.frameDocument) return;
@@ -192,8 +231,13 @@ class DocsCanvas implements Canvas {
     const raw = response.text ?? this.raw;
     const window = pickWindow(raw, response.caret, this.window);
     const state = JSON.stringify([window, response.objects, response.links]);
-    this.runs = null;
-    if (raw !== this.raw || state !== this.state) {
+    const view = this.viewOf();
+    const changed = raw !== this.raw || state !== this.state;
+    if (!changed && !this.stale && view === this.view) return;
+    if (changed || this.stale) this.runs = null;
+    this.stale = false;
+    this.view = view;
+    if (changed) {
       this.raw = raw;
       this.state = state;
       this.window = window;

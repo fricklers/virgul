@@ -2,11 +2,12 @@ import { LocalLinter, SuggestionKind, type BinaryModule, type Lint } from 'harpe
 import { DIALECTS, inEnglish, LOCAL_WORDS, type English } from './english.ts';
 import { hasForeignSpelling, hasForeignWords } from './language.ts';
 import type { ModelEdit } from './gector.ts';
-import { modelIssues, quiet, ruleIssues, withoutOverlap } from './issues.ts';
+import { casualIssues, modelIssues, quiet, ruleIssues, withoutOverlap } from './issues.ts';
+import { isStrictChange, isStrictKind } from './strict.ts';
 import { maskLongRuns, splitChunks, splitSentences, type Chunk } from './text.ts';
 import type { Fix, Issue } from './types.ts';
 
-const OFF_RULES = ['LongSentences', 'UpdatePlaceNames', 'ProgressiveNeedsBe'];
+const OFF_RULES = ['LongSentences', 'UpdatePlaceNames', 'ProgressiveNeedsBe', 'EllipsisLength', 'UseEllipsisCharacter'];
 const CACHE_SIZE = 2_000;
 const SLICE = 25;
 const MAX_FIXES = 3;
@@ -28,12 +29,14 @@ function toIssue(lint: Lint): Issue {
       if (kind === SuggestionKind.InsertAfter) return { label: `${text}${replacement}`, text: `${text}${replacement}` };
       return { label: replacement, text: replacement };
     });
+  const kind = lint.lint_kind();
   const issue = {
     start: span.start,
     end: span.end,
     text,
     message: lint.message().replaceAll('`', '"'),
-    spelling: lint.lint_kind() === 'Spelling',
+    spelling: kind === 'Spelling',
+    strict: isStrictKind(kind) || isStrictChange(text, fixes[0]?.text),
     fixes,
   };
   span.free();
@@ -68,7 +71,7 @@ export class Engine {
     this.cache = new Map();
   }
 
-  async check(text: string, lookup?: Lookup): Promise<Checks> {
+  async check(text: string, strict: boolean, lookup?: Lookup): Promise<Checks> {
     const unchecked: Chunk[] = [];
     const issues = (await this.checkChunks(text)).flatMap(({ chunk, checked }) => {
       if (checked.foreign) return [];
@@ -79,7 +82,8 @@ export class Engine {
         unchecked.push({ ...sentence, start: sentence.start + chunk.start });
         return [];
       });
-      return withoutOverlap(checked.rules, model, checked.harper).map((issue) => ({
+      const layers = [checked.rules, model, checked.harper];
+      return (strict ? withoutOverlap(...layers) : casualIssues(...layers)).map((issue) => ({
         ...issue,
         start: issue.start + chunk.start,
         end: issue.end + chunk.start,

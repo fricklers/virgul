@@ -9,6 +9,7 @@ export type Issue = {
   message: string;
   spelling: boolean;
   model?: true;
+  strict: boolean;
   fixes: Fix[];
 };
 

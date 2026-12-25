@@ -16,6 +16,7 @@ import {
   isOn,
   isSupported,
   originsOf,
+  switchAll,
   UNSUPPORTED_PAGES,
 } from './sites.ts';
 import { MAX_WORDS, type CheckResponse, type Refresh, type Request } from './types.ts';
@@ -71,12 +72,18 @@ async function checkSite(hosts: string[]): Promise<CheckResponse> {
   }
 }
 
+function isStrict({ strictSites }: Settings, [page = '']: string[]): boolean {
+  return strictSites.includes(page);
+}
+
 async function scan(hosts: string[], text: string): Promise<Checks | null> {
   try {
     const latest = await currentSettings();
     if (!areOn(latest, hosts)) return null;
     enginePromise ??= startEngine();
-    const checks = await (await enginePromise).check(text, latest.model ? deep.lookup : undefined);
+    const checks = await (
+      await enginePromise
+    ).check(text, isStrict(latest, hosts), latest.model ? deep.lookup : undefined);
     if (failing.delete('checker')) await showBadge();
     return checks;
   } catch (error) {
@@ -249,16 +256,17 @@ async function onAccessAdded({ origins = [] }: chrome.permissions.Permissions): 
   if (origins.length === 0) return;
   const everywhere = ALL_SITES.every((origin) => origins.includes(origin));
   const hosts = origins.flatMap((origin) => (URL.canParse(origin) ? [new URL(origin).hostname] : []));
-  await updateSettings(({ sites }) =>
-    everywhere
-      ? { allSites: true }
-      : { sites: [...new Set([...sites, ...hosts.filter((host) => !host.includes('*'))])] },
-  );
+  const chosen = hosts.filter((host) => !host.includes('*'));
+  await updateSettings(({ sites, allSites, offHosts }) => {
+    if (everywhere) return { allSites: true };
+    const added = [...new Set([...sites, ...chosen])];
+    return allSites ? { sites: added } : { sites: added, offHosts: offHosts.filter((host) => !chosen.includes(host)) };
+  });
   await syncSites(true);
 }
 
 async function onAccessRemoved(): Promise<void> {
-  if (!(await hasAccess(ALL_SITES))) await updateSettings(() => ({ allSites: false }));
+  if (!(await hasAccess(ALL_SITES))) await updateSettings((latest) => switchAll(latest, false));
   await syncSites(false);
 }
 
@@ -267,6 +275,7 @@ async function onSettingsChanged({
   sites,
   allSites,
   offHosts,
+  strictSites,
   model,
   english,
 }: Record<string, chrome.storage.StorageChange>): Promise<void> {
@@ -290,6 +299,7 @@ async function onSettingsChanged({
     enginePromise = null;
     await refreshTabs(false);
   }
+  if (strictSites) await refreshTabs(false);
   if (sites || allSites || offHosts) {
     await syncSites(true);
     await refreshTabs(true);

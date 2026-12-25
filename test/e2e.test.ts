@@ -31,6 +31,7 @@ after(() => server.close());
 type Session = { context: BrowserContext; page: Page; cdp: CDPSession; outside: string[] };
 type Node = {
   nodeId: number;
+  backendNodeId?: number;
   nodeName: string;
   nodeValue: string;
   attributes?: string[];
@@ -96,6 +97,7 @@ async function open(t: TestContext, extension = resolve('dist'), on = true): Pro
   });
   if (context.serviceWorkers().length === 0) await context.waitForEvent('serviceworker');
   await approve(context, ['http://127.0.0.1/*', 'https://127.0.0.1/*']);
+  await context.serviceWorkers()[0]?.evaluate(() => chrome.storage.local.set({ strictSites: ['127.0.0.1'] }));
   if (on) await switchOn(context);
   const page = await context.newPage();
   await page.goto(origin);
@@ -220,6 +222,12 @@ describe('extension', { concurrency: 3 }, () => {
     await waitLines(cdp, 1);
     await page.waitForTimeout(1500);
     assert.equal((await lines(cdp)).length, 1);
+    const modes = await openPopup(context);
+    await modes.getByRole('combobox', { name: 'Writing mode' }).selectOption('Casual');
+    await page.bringToFront();
+    await waitLines(cdp, 0);
+    await modes.getByRole('combobox', { name: 'Writing mode' }).selectOption('Strict');
+    await waitLines(cdp, 1);
     assert.deepEqual(session.outside, []);
   });
 
@@ -288,12 +296,25 @@ describe('extension', { concurrency: 3 }, () => {
     const worker = context.serviceWorkers()[0];
     assert.ok(worker);
     await approve(context, ['http://*/*', 'https://*/*']);
+    await worker.evaluate(() =>
+      chrome.storage.local.set({ sites: ['mail.google.com', 'docs.google.com', 'app.notion.com'] }),
+    );
     const popup = await openPopup(context);
     const all = popup.getByRole('switch', { name: 'Check all websites' });
     await all.check();
     await waitFor('all sites', async () => (await registered(context)).includes('http://*/*'));
+    const gmail = await openPopup(context, 'https://mail.google.com/');
+    await gmail.getByRole('switch', { name: 'Check mail.google.com' }).uncheck();
+    await waitFor('the exception', () =>
+      worker.evaluate(async () => {
+        const { offHosts } = await chrome.storage.local.get('offHosts');
+        return Array.isArray(offHosts) && offHosts.includes('mail.google.com');
+      }),
+    );
     await all.uncheck();
-    await waitFor('the default sites', async () => (await registered(context)).includes('https://mail.google.com/*'));
+    await waitFor('the chosen sites', async () => !(await registered(context)).includes('http://*/*'));
+    assert.deepEqual(await registered(context), ['https://app.notion.com/*', 'https://docs.google.com/*']);
+    await gmail.close();
     await popup.close();
     await page.bringToFront();
     await worker.evaluate(() => {
@@ -376,6 +397,84 @@ describe('extension', { concurrency: 3 }, () => {
       await page.evaluate(() => (window as unknown as { fake: { setSelections: number } }).fake.setSelections),
       1,
     );
+  });
+
+  test('Google Docs: a suggestion that touches code is neither shown nor applied', async (t) => {
+    const session = await openDocs(t);
+    const { page, cdp } = session;
+    const redraw = (code: string): Promise<void> =>
+      page.evaluate((next) => {
+        const { fake } = window as unknown as { fake: { code: string; draw: () => void } };
+        fake.code = next;
+        fake.draw();
+      }, code);
+    await page.keyboard.type('It depends of the weather.');
+    await waitLines(cdp, 1);
+    await redraw('of');
+    await waitLines(cdp, 0);
+    await redraw('weather');
+    await waitLines(cdp, 1);
+    const card = async (): Promise<boolean> => (await overlayNodes(cdp)).some((node) => hasClass(node, 'card'));
+    await clickLine(session);
+    await waitFor('the pinned card', card);
+    await redraw('of');
+    await waitFor('the card to close', async () => !(await card()));
+    await redraw('weather');
+    const [line] = await waitLines(cdp, 1);
+    const [x, y] = await center(cdp, line as Node);
+    await page.mouse.move(x, y + 100);
+    await page.mouse.move(x, y - 5);
+    await redraw('of');
+    await waitLines(cdp, 0);
+    await page.waitForTimeout(400);
+    assert.equal(await card(), false);
+    await redraw('weather');
+    await waitLines(cdp, 1);
+    await page.mouse.move(x + 1, y - 5);
+    await waitFor('the hover card', card);
+    await page.evaluate(() => {
+      const { fake } = window as unknown as { fake: { code: string; draw: () => void } };
+      const turnIntoCode = (): void => {
+        fake.code = 'of';
+        fake.draw();
+      };
+      window.addEventListener('click', turnIntoCode, { capture: true, once: true });
+    });
+    await clickButton(session, 'depends on');
+    await page.waitForTimeout(500);
+    assert.equal(await docsText(page), '\u0003It depends of the weather.\n');
+    assert.equal(
+      await page.evaluate(() => (window as unknown as { fake: { setSelections: number } }).fake.setSelections),
+      0,
+    );
+  });
+
+  test('Google Docs: underlines are redrawn only when something moved or changed', async (t) => {
+    const { page, cdp } = await openDocs(t);
+    const reads = (): Promise<number> =>
+      page.evaluate(() => (window as unknown as { fake: { reads: number } }).fake.reads);
+    const only = async (): Promise<Node> => (await waitLines(cdp, 1))[0] as Node;
+    await page.keyboard.type('I like this replacment.');
+    await only();
+    await page.waitForTimeout(1500);
+    const drawn = await only();
+    const [x, y] = await center(cdp, drawn);
+    const before = await reads();
+    await waitFor('three polls', async () => (await reads()) >= before + 3);
+    assert.equal((await only()).backendNodeId, drawn.backendNodeId);
+    const movedTo = (left: number, top: number): Promise<boolean> =>
+      waitFor<boolean>(`the underline at ${left} ${top}`, async () => {
+        const at = await center(cdp, await only()).catch(() => null);
+        return at !== null && Math.abs(at[0] - left) < 1 && Math.abs(at[1] - top) < 1;
+      });
+    const style = (selector: string, css: string): Promise<void> =>
+      page.locator(selector).evaluate((node, next) => node.setAttribute('style', next), css);
+    await style('.kix-canvas-tile-content', 'margin-left: 50px');
+    await movedTo(x + 50, y);
+    await page.locator('.kix-appview-editor').evaluate((node) => node.scrollTo(0, 10));
+    await movedTo(x + 50, y - 10);
+    await page.locator('rect').evaluate((node) => node.setAttribute('y', '60'));
+    await movedTo(x + 50, y + 30);
   });
 
   test('Google Docs: an open document is not read while Docs is switched off', async (t) => {

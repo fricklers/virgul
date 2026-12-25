@@ -79,6 +79,9 @@ label {
   border-radius: 6px;
   cursor: pointer;
 }
+label[hidden] {
+  display: none;
+}
 label:has(input:enabled):hover {
   background: var(--hover);
 }
@@ -151,6 +154,11 @@ select:focus-visible {
 }
 select:hover {
   background: var(--tint-hover);
+}
+select:disabled {
+  background: var(--tint);
+  opacity: 0.5;
+  cursor: inherit;
 }
 select::picker-icon {
   box-sizing: border-box;

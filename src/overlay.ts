@@ -127,6 +127,10 @@ export class Overlay {
     this.lines.replaceChildren(lines);
   }
 
+  shows(issue: Issue): boolean {
+    return this.hits.some((hit) => sameIssue(hit.issue, issue));
+  }
+
   hitTest(x: number, y: number): Hit | null {
     return (
       this.hits.find(({ rect }) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom + 4) ?? null

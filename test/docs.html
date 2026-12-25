@@ -29,7 +29,17 @@
 <script>
   const SVG = 'http://www.w3.org/2000/svg';
   const FONT = '400 16px Arial';
-  const fake = { text: '\u0003\n', start: 1, end: 1, links: [], ignorePaste: false, setSelections: 0, reads: 0 };
+  const fake = {
+    text: '\u0003\n',
+    start: 1,
+    end: 1,
+    links: [],
+    code: '',
+    draw,
+    ignorePaste: false,
+    setSelections: 0,
+    reads: 0,
+  };
   const tile = document.querySelector('.kix-canvas-tile-content');
   const frame = document.querySelector('iframe');
   const pen = document.createElement('canvas').getContext('2d');
@@ -41,21 +51,31 @@
       const group = document.createElementNS(SVG, 'g');
       group.setAttribute('role', 'paragraph');
       for (const line of paragraph.match(/\S.{0,60}(?=\s|$)|\S{61,}/g) ?? []) {
-        const rect = document.createElementNS(SVG, 'rect');
-        const set = (name, value) => rect.setAttribute(name, value);
-        set('x', 40);
-        set('y', y);
-        set('width', pen.measureText(line).width);
-        set('height', 18);
-        set('fill', 'none');
-        set('aria-label', line);
-        set('data-font-css', FONT);
+        let x = 40;
+        for (const piece of fake.code ? line.split(new RegExp(`(\\b${fake.code}\\b)`)) : [line]) {
+          const label = piece.trimStart();
+          const width = pen.measureText(piece).width;
+          if (label) {
+            const rect = document.createElementNS(SVG, 'rect');
+            const set = (name, value) => rect.setAttribute(name, value);
+            const shown = pen.measureText(label).width;
+            set('x', x + width - shown);
+            set('y', y);
+            set('width', shown);
+            set('height', 18);
+            set('fill', 'none');
+            set('aria-label', label);
+            set('data-font-css', label === fake.code ? '400 16px "Courier New"' : FONT);
+            group.append(rect);
+          }
+          x += width;
+        }
         const shown = document.createElementNS(SVG, 'text');
         shown.setAttribute('x', 40);
         shown.setAttribute('y', y + 14);
         shown.setAttribute('style', `font: ${FONT}`);
         shown.textContent = line;
-        group.append(rect, shown);
+        group.append(shown);
         y += 24;
       }
       svg.append(group);
