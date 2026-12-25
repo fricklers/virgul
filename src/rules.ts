@@ -213,7 +213,15 @@ thrust tore torn trod trodden undertook undid upset wept withdrew withstood woun
 const ANY_PAST = any([...Object.values(IRREGULAR).flat(), ...MORE_PAST]);
 const PAST_FORM = `(?:\\w+ed|${any([...Object.values(IRREGULAR).flatMap(([base, ...forms]) => forms.filter((form) => form !== base)), ...MORE_PAST])})`;
 const DETERMINER = '(?:the|an?|this|that|these|those|my|your|his|her|our|their|some|two|three)';
-const PLAIN_WORD = `(?!(?:${PERSONAL}|${DETERMINER}|who|that|which|what|how|where|when|why|because|if|since|until|till|from|of|by|than|as|or|and|but|so|due|to|at|in|on|with|for|about|around|over|during|before|after|into|onto|through|between|against|behind|like|unlike|regarding|concerning|covering|was|were|had|is|are|has|have|did|\\w+ed|${PAST}|${ANY_PAST})\\b)\\w+`;
+const LINKING = any(
+  set(`
+except besides despite beyond plus minus versus vs via per bar barring save upon near above below under
+beneath beside among across along alongside amid past toward towards throughout within without opposite
+including excluding unless whereas though although while whether nor yet every each neither not even
+especially particularly maybe perhaps mostly almost nearly whatever whenever once worth
+`),
+);
+const PLAIN_WORD = `(?!(?:${PERSONAL}|${DETERMINER}|who|that|which|what|how|where|when|why|because|if|since|until|till|from|of|by|than|as|or|and|but|so|due|to|at|in|on|with|for|about|around|over|during|before|after|into|onto|through|between|against|behind|like|unlike|regarding|concerning|covering|${LINKING}|was|were|had|is|are|has|have|did|\\w+ed|${PAST}|${ANY_PAST})\\b)\\w+`;
 const THING = `${DETERMINER}\\s+${PLAIN_WORD}(?:\\s+${PLAIN_WORD})?`;
 const PLACE = `(?:there|here|home|out|back|up|(?:to|at|in|on|with)\\s+(?:${THING}|${PLAIN_WORD}))`;
 const PLAIN_OBJECT = `(?:\\s+(?:(?:him|her|it|you|them|me|us|this|that)(?:\\s+${THING})?|${THING}|${PLAIN_WORD}(?:\\s+${THING})?|\\w+ing\\s+${PLAIN_WORD}))?(?:\\s+${PLACE})?(?:\\s+(?:just|only))?`;
@@ -265,7 +273,7 @@ const timeIsObject = (verb: string, between: string, time: string): boolean => {
   if (words.every((word) => /^(?:out|back|up|off|away|down|apart|again|\w+ly)$/i.test(word)))
     return !NO_OBJECT_NEEDED.has(verb);
   if (/^to$/i.test(before)) return !/^(?:\p{Lu}.*|work|school|bed|church|town|court|lunch|dinner)$/u.test(last);
-  if (/ing$/i.test(last)) return !new RegExp(`^${DETERMINER}$`, 'i').test(before);
+  if (/(?<!^(?:every|any|some|no)th)ing$/i.test(last)) return !new RegExp(`^${DETERMINER}$`, 'i').test(before);
   if (/^(?:shown|given)$/.test(verb)) return words.length === 1;
   return words.length > 2 && (VERBS.has(lower(last)) || verb === 'helped' || verb === 'let');
 };
@@ -945,6 +953,7 @@ export const RULES: Rule[] = [
       ['She has finished the report two days ago.', 'She finished the report two days ago.'],
       ['I have been there last year.', 'I was there last year.'],
       ['They have come home last night.', 'They came home last night.'],
+      ['I have lost everything last night.', 'I lost everything last night.'],
       ['I have been to Paris last year.', 'I went to Paris last year.'],
       ['I have sent her a letter yesterday.', 'I sent her a letter yesterday.'],
     ],
@@ -958,6 +967,8 @@ export const RULES: Rule[] = [
       'I have thought about last night.',
       'I have been replaying last night in my head.',
       'I have relived yesterday.',
+      'I have enjoyed everything except last night.',
+      'I have liked the whole trip besides last night.',
       'I have tried to forget last night.',
       'We have written off last year.',
       'I have read an article about last year.',
