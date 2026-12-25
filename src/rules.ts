@@ -195,7 +195,29 @@ const PARTICIPLE = any(new Set(Object.values(IRREGULAR).map(([, , part]) => part
 const HELPER = `(?:am|(?:is|are|was|were|could|would|should)(?:n't)?|can(?:'t)?|will|won't|don't|doesn't|didn't|(?:do|does|did)(?=\\s+not\\b)|(?:have|has)(?:n't)?(?=\\s+(?:been|${PARTICIPLE}|\\w+ed)\\b))`;
 const PLANNED = `(?:meeting|appointment|party|event|deadline|class|exam|interview|flight|lunch|dinner|launch|demo|workshop|lesson|match|game|concert|birthday|delivery|(?:the|an?|our|my|your|this|next)\\s+call)s?`;
 const WEEKDAY = '(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
-const PLAIN_OBJECT = `(?:\\s+(?!(?:i|we|they|he|she|who|that|which|what|how|where|when|why|because|if|since|until|till|from|of|by|than|as|or|and|but|so|due|did|was|were|had|is|are|has|have|\\w+ed|${PAST}|${PARTICIPLE})\\b)\\w+){0,5}`;
+const PAST_LOOKALIKE = any(
+  set(`
+need seed feed speed weed breed deed creed greed shed sled hundred sacred naked limited unlimited mixed
+detailed advanced
+`),
+);
+const ANY_PAST = any([
+  ...Object.values(IRREGULAR).flat(),
+  ...set(`
+arose awoke bade beat beaten begot bent bet bit bitten bled blew blown bound bred burnt burst cast clung
+cost crept dealt dreamt dug fed fled flung forbade forgave forgiven fought froze frozen ground hit hove hung
+hurt knelt laid leapt learnt led lent lit meant misread mistook mown overcame overheard overslept overtook
+proved quit rang rebuilt rent reset rid risen rose sank sewn shaved shed shone shook shot shrank shrunk shut
+slew slid slit slung smelt sought sown spat sped spelt spilt split spoiled spoilt sprang spread sprung spun
+stank strewn stricken strode strove struck strung stuck stung stunk sunk swept swollen swore sworn swung
+thrust tore torn trod trodden undertook undid upset wept withdrew withstood wound wove woven wrung
+`),
+]);
+const DETERMINER = '(?:the|an?|this|that|these|those|my|your|his|her|our|their|some|two|three)';
+const PLAIN_WORD = `(?!(?:${PERSONAL}|${DETERMINER}|who|that|which|what|how|where|when|why|because|if|since|until|till|from|of|by|than|as|or|and|but|so|due|to|at|in|on|with|for|about|around|over|during|before|after|into|onto|through|between|against|behind|like|unlike|regarding|concerning|covering|was|were|had|is|are|has|have|did|\\w+ed|${PAST}|${ANY_PAST})\\b)\\w+`;
+const THING = `${DETERMINER}\\s+${PLAIN_WORD}(?:\\s+${PLAIN_WORD})?`;
+const PLACE = `(?:there|here|home|out|back|up|(?:to|at|in|on|with)\\s+(?:${THING}|${PLAIN_WORD}))`;
+const PLAIN_OBJECT = `(?:\\s+(?:(?:him|her|it|you|them|me|us|this|that)(?:\\s+${THING})?|${THING}|${PLAIN_WORD}(?:\\s+${THING})?|\\w+ing\\s+${PLAIN_WORD}))?(?:\\s+${PLACE})?(?:\\s+(?:just|only))?`;
 
 const lower = (value: string): string => value.toLowerCase();
 const pick = (table: Record<string, string>, key: string): string[] | null => {
@@ -799,7 +821,7 @@ export const RULES: Rule[] = [
   rule(
     'question-inversion',
     'Put the helper verb before the subject in a question.',
-    `${START}(?<x>(?<w>(?:how(?:\\s+(?:long|often|far|old|much|many\\s+\\w+))?|why|where|what(?:\\s+time)?|who|when(?=\\s+\\w+\\s+(?:am|is|are|was|were)\\s+${ING}(?:\\s+\\w+)?\\s*\\?)))\\s+(?<s>${PERSONAL}|(?:my|your|his|her|our|their)\\s+\\w+)(?:\\s+(?<a>${HELPER})|(?<b>'m|'re)))(?!['\\w])(?=(?![^?\\n]*\\b(?:is|are|was|were|does|did|can|could|will|would|should|has|had|matters?|means?|makes?|depends?)\\b)[^.,;:!?\\n]{0,60}\\?)`,
+    `${START}(?<x>(?<w>(?:how(?:\\s+(?:long|often|far|old|much))?|(?<n>how\\s+many\\s+(?!(?:of|do|does|did|more|other|others|are|is|was|were|can|could|will|would|should|have|has)\\b)\\w+)|why|where|what(?:\\s+time)?|who|when(?=\\s+\\w+\\s+(?:am|is|are|was|were)\\s+${ING}(?:\\s+\\w+)?\\s*\\?)))\\s+(?<s>${PERSONAL}|(?:my|your|his|her|our|their)\\s+\\w+)(?:\\s+(?<a>${HELPER})|(?<b>'m|'re)))(?!['\\w])(?=(?![^?\\n]*\\b(?:\\w+n't|is|are|was|were|does|did|can|could|will|would|should|may|might|must|has|had|matters?|means?|makes?|depends?|seem(?:s|ed)|remain(?:s|ed)|happened|scares?|hurts?|smells|sounds|${THIRD})\\b)[^.,;:!?\\n]{0,60}\\?)(?!(?<=\\bhow\\s+many\\b[^?\\n]*)(?!\\s*(?:not\\s+)?\\w*(?:\\s+(?:already|so\\s+far|today|now|here|there|yet|(?:this|last|next|per|every|in|on|at|for|with)\\s+[^?\\n]*))?\\s*\\?))`,
     (m) => {
       const { w, s, a, b } = m.groups;
       const helper = a || (lower(b) === "'m" ? 'am' : 'are');
@@ -816,6 +838,7 @@ export const RULES: Rule[] = [
       ["Why i can't log in?", "Why can't I log in?"],
       ['Why you did not come?', 'Why did you not come?'],
       ['When you are coming?', 'When are you coming?'],
+      ['How many books you have read this year?', 'How many books have you read this year?'],
     ],
     [
       'What are you doing?',
@@ -826,16 +849,23 @@ export const RULES: Rule[] = [
       'What your team can do is unclear?',
       'Where you have a choice, take it?',
       'When you are free?',
+      'How many of you are coming?',
+      'How many of your friends can swim?',
+      'How many do you have left?',
+      'How many people you have met like jazz?',
+      'What you are doing works?',
+      "What you're doing isn't safe?",
     ],
     true,
   ),
   rule(
     'perfect-past-time',
     'Use the simple past with a finished time.',
-    `(?<=${CLAUSE}(?:i|we|they|you|he|she|it))(?<x>(?:'ve|\\s+(?:have|has))\\s+(?<v>been|${PARTICIPLE}|\\w{2,}ed))(?=${PLAIN_OBJECT}\\s+(?<!\\b(?:the|this|these|over|in|during|for|within|since|until|till|from|by|of|than|before|after)\\s+)(?:yesterday(?:\\s+(?:morning|afternoon|evening))?|last\\s+(?:week|weekend|month|year|night|summer|winter|${WEEKDAY})|(?:\\d+|two|three|four|five|six|a\\s+few)\\s+(?:minutes|hours|days|weeks|months|years)\\s+ago)(?:\\s*[.,!?;:)]|\\s*$|\\s+(?:and|but|because|so|when|at|in|with)\\b))`,
+    `(?<=${CLAUSE}(?:i|we|they|you|he|she|it))(?<x>(?:'ve|\\s+(?:have|has))\\s+(?<v>been|${PARTICIPLE}|(?!${PAST_LOOKALIKE}\\b)\\w{2,}ed))(?=${PLAIN_OBJECT}\\s+(?<!\\b(?:the|this|that|these|my|your|our|their|about|like|over|in|during|for|within|since|until|till|from|by|of|than|before|after)\\s+)(?:yesterday(?:\\s+(?:morning|afternoon|evening))?|last\\s+(?:week|weekend|month|year|night|summer|winter|${WEEKDAY})|(?:\\d+|two|three|four|five|six|a\\s+few)\\s+(?:minutes|hours|days|weeks|months|years)\\s+ago)(?:\\s*[.,!?;:)]|\\s*$|\\s+(?:and|but|because|so|when|at|in|with)\\b))`,
     (m) => {
       const verb = lower(m.groups.v);
       const subject = lower(m.input.slice(0, m.index).match(/\w+$/)?.[0] ?? '');
+      if (verb === 'been' && /^\s+to\b/i.test(m.input.slice(m.index + m.groups.x.length))) return [' went'];
       if (verb === 'been') return [HAVE[subject] === 'has' || subject === 'i' ? ' was' : ' were'];
       return [
         ` ${DISTINCT_PARTICIPLE.get(verb) ?? { gotten: 'got', shown: 'showed', run: 'ran', come: 'came', become: 'became' }[verb] ?? verb}`,
@@ -847,11 +877,20 @@ export const RULES: Rule[] = [
       ['She has finished the report two days ago.', 'She finished the report two days ago.'],
       ['I have been there last year.', 'I was there last year.'],
       ['They have come home last night.', 'They came home last night.'],
+      ['I have been to Paris last year.', 'I went to Paris last year.'],
+      ['I have sent her a letter yesterday.', 'I sent her a letter yesterday.'],
     ],
     [
       'I saw him yesterday.',
       'I have finished the report you sent yesterday.',
       'I have read what he wrote yesterday.',
+      'I have read the book you lent me last week.',
+      'I have read the book Tom lent me last week.',
+      'I have heard it rang yesterday.',
+      'I have thought about last night.',
+      'I have read an article about last year.',
+      'We have enjoyed our last night.',
+      'I have heard the temperatures fell last night.',
       'We have fixed the bug reported last week.',
       'I have worked here for the last year.',
       'I have worked here the last year.',
@@ -865,7 +904,7 @@ export const RULES: Rule[] = [
   rule(
     'enjoy-to',
     'Use the -ing form after this verb.',
-    `(?<=${CLAUSE}(?:${PERSONAL}|(?:my|your|his|her|our|their|the)\\s+\\w+|people|children|everyone)\\s+(?:(?:really|always|also|often|usually|both|all|would|will|don't|doesn't|didn't|do\\s+not|does\\s+not|did\\s+not)\\s+)?(?:enjoy|enjoys|enjoyed|dislike|dislikes|disliked|avoid|avoids|avoided|(?:don't|doesn't|wouldn't)\\s+mind|can't\\s+help)\\s+)(?<x>to\\s+(?<v>${BASE}))\\b(?!-)`,
+    `(?<=${CLAUSE}(?:${PERSONAL}|(?:my|your|his|her|our|their|the)\\s+\\w+|people|children|everyone)\\s+(?:(?:really|always|also|often|usually|both|all|would|will|don't|doesn't|didn't|do\\s+not|does\\s+not|did\\s+not)\\s+)?(?:enjoy|enjoys|enjoyed|dislike|dislikes|disliked|avoid|avoids|avoided|(?:don't|doesn't|wouldn't)\\s+mind)\\s+)(?<x>to\\s+(?<v>${BASE}))\\b(?!-)`,
     (m) => [ing(lower(m.groups.v))],
     [
       ['They enjoy to swim.', 'They enjoy swimming.'],
@@ -873,7 +912,12 @@ export const RULES: Rule[] = [
       ['I avoid to call him.', 'I avoid calling him.'],
       ["I don't mind to wait.", "I don't mind waiting."],
     ],
-    ['They enjoy swimming.', 'It is music I enjoy to sleep.', 'What should I avoid to save money?'],
+    [
+      'They enjoy swimming.',
+      'It is music I enjoy to sleep.',
+      "I can't help to move the sofa.",
+      'What should I avoid to save money?',
+    ],
   ),
   rule(
     'in-weekday',
