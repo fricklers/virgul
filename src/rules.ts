@@ -29,7 +29,7 @@ work
 `);
 
 const BASES = [...Object.keys(IRREGULAR), ...REGULAR];
-const DOUBLED = new Set(set('get put let cut set run win sit swim begin stop plan forget'));
+const DOUBLED = new Set(set('get put let cut set run win sit swim begin stop plan forget prefer'));
 
 const third = (verb: string): string => {
   if (verb === 'have') return 'has';
@@ -201,9 +201,7 @@ need seed feed speed weed breed deed creed greed shed sled hundred sacred naked 
 detailed advanced
 `),
 );
-const ANY_PAST = any([
-  ...Object.values(IRREGULAR).flat(),
-  ...set(`
+const MORE_PAST = set(`
 arose awoke bade beat beaten begot bent bet bit bitten bled blew blown bound bred burnt burst cast clung
 cost crept dealt dreamt dug fed fled flung forbade forgave forgiven fought froze frozen ground hit hove hung
 hurt knelt laid leapt learnt led lent lit meant misread mistook mown overcame overheard overslept overtook
@@ -211,8 +209,9 @@ proved quit rang rebuilt rent reset rid risen rose sank sewn shaved shed shone s
 slew slid slit slung smelt sought sown spat sped spelt spilt split spoiled spoilt sprang spread sprung spun
 stank strewn stricken strode strove struck strung stuck stung stunk sunk swept swollen swore sworn swung
 thrust tore torn trod trodden undertook undid upset wept withdrew withstood wound wove woven wrung
-`),
-]);
+`);
+const ANY_PAST = any([...Object.values(IRREGULAR).flat(), ...MORE_PAST]);
+const PAST_FORM = `(?:\\w+ed|${any([...Object.values(IRREGULAR).flatMap(([base, ...forms]) => forms.filter((form) => form !== base)), ...MORE_PAST])})`;
 const DETERMINER = '(?:the|an?|this|that|these|those|my|your|his|her|our|their|some|two|three)';
 const PLAIN_WORD = `(?!(?:${PERSONAL}|${DETERMINER}|who|that|which|what|how|where|when|why|because|if|since|until|till|from|of|by|than|as|or|and|but|so|due|to|at|in|on|with|for|about|around|over|during|before|after|into|onto|through|between|against|behind|like|unlike|regarding|concerning|covering|was|were|had|is|are|has|have|did|\\w+ed|${PAST}|${ANY_PAST})\\b)\\w+`;
 const THING = `${DETERMINER}\\s+${PLAIN_WORD}(?:\\s+${PLAIN_WORD})?`;
@@ -220,6 +219,56 @@ const PLACE = `(?:there|here|home|out|back|up|(?:to|at|in|on|with)\\s+(?:${THING
 const PLAIN_OBJECT = `(?:\\s+(?:(?:him|her|it|you|them|me|us|this|that)(?:\\s+${THING})?|${THING}|${PLAIN_WORD}(?:\\s+${THING})?|\\w+ing\\s+${PLAIN_WORD}))?(?:\\s+${PLACE})?(?:\\s+(?:just|only))?`;
 
 const lower = (value: string): string => value.toLowerCase();
+
+const FILLER =
+  '(?:not|been|being|already|always|ever|never|just|still|now|even|also|here|there|today|tonight|tomorrow|yesterday|then|again|right|wrong|next|first|later|instead|me|you|him|her|us|them|it|this|that|about|of|for|with|from|to|at|in|on|up|down|out|off|over|into|by|\\w+ly|\\w+ing)';
+const AFTER_LINK = `(?:(?:so|very|too)\\s+\\w+|(?:the|an?|my|your|our|his|their|last)\\s+(?!${PAST_FORM}\\b)\\w+|(?:this|next)\\s+(?!\\w+s\\b|${PAST_FORM}\\b)\\w+|(?:about|of|for|with|from|to|at|in|on|into|by)\\s+(?:\\w+ss|(?!\\w+s\\b|${PAST_FORM}\\b)\\w+))`;
+const QUESTION_TAIL = new RegExp(
+  `^(?:\\s+(?:not|been|being|already|always|ever|never|just|still|now|even|also|\\w+ly|so|very|too)\\b)*(?:\\s+(?:\\w+ss|(?!\\w+s\\b)\\w+))?(?:\\s+(?:${AFTER_LINK}|${FILLER})(?!\\w))*\\s*$`,
+  'iu',
+);
+const SECOND_VERB = new RegExp(
+  `\\s\\w+\\s(?:.*\\s)?(?<!\\b(?:so|very|too|not|been|being|get|getting|feel|feeling|already|always|to|the|an?)\\s+)${PAST_FORM}\\b|\\b(?:this|that|it|him|her|me|you|us|them|here|there)\\s+\\w*[^s\\W]s\\b|\\b(?:\\w+n't|depends|matters)(?!\\w)|\\s\\w+\\s.*\\b\\w*[^s\\W]s\\s+(?:me|you|us|him|them|everyone|people)\\b`,
+  'iu',
+);
+const NOW_THEN_PAST = new RegExp(`^\\s+(?:now|\\w+ly)\\s+(?:\\w+ly\\s+)?${PAST_FORM}\\b`, 'iu');
+const BEEN_THEN_PAST = new RegExp(`\\bbeen\\s+(?:\\w+ly\\s+)?${PAST_FORM}\\b`, 'iu');
+const readsAsQuestion = (word: string, helper: string, rest: string): boolean => {
+  const canBeSubject =
+    /^wh(?:at|o)\b/i.test(word) || (/^(?:where|how)$/i.test(word) && /^(?:am|is|are|was|were|have|has)/i.test(helper));
+  return canBeSubject
+    ? QUESTION_TAIL.test(rest) && !NOW_THEN_PAST.test(rest) && !(/^where$/i.test(word) && BEEN_THEN_PAST.test(rest))
+    : !SECOND_VERB.test(rest);
+};
+
+const HAS_PARTICIPLE = new RegExp(
+  `^\\s+(?:(?:not|already|ever|never|always|just)\\s+)?(?:been|${PARTICIPLE}|\\w+ed)\\b`,
+  'iu',
+);
+
+const NO_OBJECT_NEEDED = new Set(
+  set(`
+arrived left returned gone come died graduated resigned quit retired slept worked moved landed travelled traveled
+started finished begun met talked spoken eaten called won joined
+`),
+);
+const VERBS = new Set(BASES);
+const timeIsObject = (verb: string, between: string, time: string): boolean => {
+  if (verb === 'been' && /^\s+(?:\w+ly\s+)?\w+ing\b/i.test(between)) return true;
+  if (!/^(?:last|yesterday)/i.test(time)) return false;
+  const words = between
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word !== '' && !/^(?:just|only)$/i.test(word));
+  const last = words.at(-1) ?? '';
+  const before = words.at(-2) ?? '';
+  if (words.every((word) => /^(?:out|back|up|off|away|down|apart|again|\w+ly)$/i.test(word)))
+    return !NO_OBJECT_NEEDED.has(verb);
+  if (/^to$/i.test(before)) return !/^(?:\p{Lu}.*|work|school|bed|church|town|court|lunch|dinner)$/u.test(last);
+  if (/ing$/i.test(last)) return !new RegExp(`^${DETERMINER}$`, 'i').test(before);
+  if (/^(?:shown|given)$/.test(verb)) return words.length === 1;
+  return words.length > 2 && (VERBS.has(lower(last)) || verb === 'helped' || verb === 'let');
+};
 const pick = (table: Record<string, string>, key: string): string[] | null => {
   const value = table[lower(key)];
   return value === undefined ? null : [value];
@@ -809,13 +858,24 @@ export const RULES: Rule[] = [
       const singular = /^(?:he|she|it|this|that)$/i.test(s);
       const base = FROM_THIRD.get(lower(v));
       if (singular !== Boolean(base)) return null;
+      const rest = m.input.slice(m.index + m.groups.x.length).split('?')[0] ?? '';
+      if (/^ha(?:ve|s)$/i.test(v) && HAS_PARTICIPLE.test(rest)) return null;
+      if (!readsAsQuestion(w, 'do', ` ${base ?? v}${rest}`)) return null;
       return [`${w} ${singular ? 'does' : 'do'} ${s} ${base ?? v}`];
     },
     [
       ['How it works?', 'How does it work?'],
       ['How you do this in Figma?', 'How do you do this in Figma?'],
     ],
-    ['What you see is what you get?', 'How it works', 'How do you do this?'],
+    [
+      'What you see is what you get?',
+      'How it works',
+      'How do you do this?',
+      'What you built changed everything?',
+      'What you see changed me?',
+      "How you see me doesn't match?",
+      'What you have built changed everything?',
+    ],
     true,
   ),
   rule(
@@ -825,6 +885,8 @@ export const RULES: Rule[] = [
     (m) => {
       const { w, s, a, b } = m.groups;
       const helper = a || (lower(b) === "'m" ? 'am' : 'are');
+      const rest = m.input.slice(m.index + m.groups.x.length).split('?')[0] ?? '';
+      if (!readsAsQuestion(w, helper, rest)) return null;
       return [`${w} ${lower(helper)} ${lower(s) === 'i' ? 'I' : s}`];
     },
     [
@@ -838,6 +900,7 @@ export const RULES: Rule[] = [
       ["Why i can't log in?", "Why can't I log in?"],
       ['Why you did not come?', 'Why did you not come?'],
       ['When you are coming?', 'When are you coming?'],
+      ['What you have done wrong?', 'What have you done wrong?'],
       ['How many books you have read this year?', 'How many books have you read this year?'],
     ],
     [
@@ -855,15 +918,20 @@ export const RULES: Rule[] = [
       'How many people you have met like jazz?',
       'What you are doing works?',
       "What you're doing isn't safe?",
+      'What you are doing actually worked?',
+      'What you are doing in Boston stinks?',
+      'Who you are now changed everything?',
+      'Why you are doing this baffled me?',
     ],
     true,
   ),
   rule(
     'perfect-past-time',
     'Use the simple past with a finished time.',
-    `(?<=${CLAUSE}(?:i|we|they|you|he|she|it))(?<x>(?:'ve|\\s+(?:have|has))\\s+(?<v>been|${PARTICIPLE}|(?!${PAST_LOOKALIKE}\\b)\\w{2,}ed))(?=${PLAIN_OBJECT}\\s+(?<!\\b(?:the|this|that|these|my|your|our|their|about|like|over|in|during|for|within|since|until|till|from|by|of|than|before|after)\\s+)(?:yesterday(?:\\s+(?:morning|afternoon|evening))?|last\\s+(?:week|weekend|month|year|night|summer|winter|${WEEKDAY})|(?:\\d+|two|three|four|five|six|a\\s+few)\\s+(?:minutes|hours|days|weeks|months|years)\\s+ago)(?:\\s*[.,!?;:)]|\\s*$|\\s+(?:and|but|because|so|when|at|in|with)\\b))`,
+    `(?<=${CLAUSE}(?:i|we|they|you|he|she|it))(?<x>(?:'ve|\\s+(?:have|has))\\s+(?<v>been|${PARTICIPLE}|(?!${PAST_LOOKALIKE}\\b)\\w{2,}ed))(?=(?<o>${PLAIN_OBJECT})\\s+(?<!\\b(?:the|this|that|these|my|your|our|their|about|like|over|in|during|for|within|since|until|till|from|by|of|than|before|after)\\s+)(?<t>yesterday(?:\\s+(?:morning|afternoon|evening))?|last\\s+(?:week|weekend|month|year|night|summer|winter|${WEEKDAY})|(?:\\d+|two|three|four|five|six|a\\s+few)\\s+(?:minutes|hours|days|weeks|months|years)\\s+ago)(?:\\s*[.,!?;:)]|\\s*$|\\s+(?:and|but|because|so|when|at|in|with)\\b))`,
     (m) => {
       const verb = lower(m.groups.v);
+      if (timeIsObject(verb, m.groups.o, m.groups.t)) return null;
       const subject = lower(m.input.slice(0, m.index).match(/\w+$/)?.[0] ?? '');
       if (verb === 'been' && /^\s+to\b/i.test(m.input.slice(m.index + m.groups.x.length))) return [' went'];
       if (verb === 'been') return [HAVE[subject] === 'has' || subject === 'i' ? ' was' : ' were'];
@@ -888,6 +956,10 @@ export const RULES: Rule[] = [
       'I have read the book Tom lent me last week.',
       'I have heard it rang yesterday.',
       'I have thought about last night.',
+      'I have been replaying last night in my head.',
+      'I have relived yesterday.',
+      'I have tried to forget last night.',
+      'We have written off last year.',
       'I have read an article about last year.',
       'We have enjoyed our last night.',
       'I have heard the temperatures fell last night.',
@@ -911,6 +983,7 @@ export const RULES: Rule[] = [
       ['My sister enjoys to read at night.', 'My sister enjoys reading at night.'],
       ['I avoid to call him.', 'I avoid calling him.'],
       ["I don't mind to wait.", "I don't mind waiting."],
+      ['I enjoy to stop there.', 'I enjoy stopping there.'],
     ],
     [
       'They enjoy swimming.',
